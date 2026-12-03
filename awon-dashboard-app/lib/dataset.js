@@ -169,7 +169,7 @@ async function odooPart(to) {
 // Ad data: past days don't change, so after the first full load only the last ADS_WINDOW_DAYS are asked for,
 // at most once an hour, and merged into the saved rows. This keeps Supermetrics row usage small.
 const ADS_EVERY = 60 * 60 * 1000, ADS_WINDOW_DAYS = 7;
-const ADS_RULES = 'acct-objective-v1';   // bump to reload all ad history when the lead-gen / branding rules change
+const ADS_RULES = 'acct-objective-v2-impr';   // bump to reload all ad history when the lead-gen / branding rules change
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 function platformsFrom(camps) {
   const out = {};

@@ -47,25 +47,25 @@ async function query(connector, account, fields, from, to, filter) {
   return j.data || [];
 }
 
-// Campaign rows: [date, city|'', leadgen(1/0), spend, nativeLeads, clicks]; plus a campaign-id -> name map (Snapchat ids appear in GA4)
+// Campaign rows: [date, city|'', leadgen(1/0), spend, nativeLeads, clicks, impressions]; plus a campaign-id -> name map (Snapchat ids appear in GA4)
 async function platform(name, from, to) {
   const a = ACC[name];
-  const raw = await query(a.connector, a.account, ['date', 'campaign', 'campaign_id', a.objective, 'spend', a.leads, ...(a.alt ? [a.alt] : []), a.clicks], from, to);
+  const raw = await query(a.connector, a.account, ['date', 'campaign', 'campaign_id', a.objective, 'spend', a.leads, ...(a.alt ? [a.alt] : []), a.clicks, 'impressions'], from, to);
   const ids = {}, agg = new Map(), byName = new Map(), tot = new Map();
   for (const r of raw) {
     const date = String(r.date).slice(0, 10), cname = String(r.campaign || '').trim();
     if (r.campaign_id) ids[String(r.campaign_id)] = cname;
-    const sp = Number(r.spend) || 0, ld = Number(r[a.leads]) || (a.alt ? Number(r[a.alt]) || 0 : 0), ck = Number(r[a.clicks]) || 0;
+    const sp = Number(r.spend) || 0, ld = Number(r[a.leads]) || (a.alt ? Number(r[a.alt]) || 0 : 0), ck = Number(r[a.clicks]) || 0, im = Number(r.impressions) || 0;
     tot.set(date, (tot.get(date) || 0) + sp * FX);   // the account's whole spend that day, whatever the objective
-    if (!sp && !ld && !ck) continue;
+    if (!sp && !ld && !ck && !im) continue;
     const city = cityFromText(cname) || '', lg = isLeadgen(name, r[a.objective], cname) ? 1 : 0;
     const nk = date + '|' + cname, y = byName.get(nk) || [date, cname, 0, 0, lg];
     y[2] += sp * FX; y[3] += ld; byName.set(nk, y);
     const k = date + '|' + city + '|' + lg;
-    const x = agg.get(k) || [date, city, lg, 0, 0, 0];
-    x[3] += sp * FX; x[4] += ld; x[5] += ck; agg.set(k, x);
+    const x = agg.get(k) || [date, city, lg, 0, 0, 0, 0];
+    x[3] += sp * FX; x[4] += ld; x[5] += ck; x[6] += im; agg.set(k, x);
   }
-  return { rows: [...agg.values()].map(x => [x[0], x[1], x[2], r2(x[3]), Math.round(x[4] * 100) / 100, x[5]]), ids, cdet: [...byName.values()].map(y => [y[0], y[1], r2(y[2]), Math.round(y[3] * 100) / 100, y[4]]), tot: [...tot.entries()].map(([d, v]) => [d, r2(v)]) };
+  return { rows: [...agg.values()].map(x => [x[0], x[1], x[2], r2(x[3]), Math.round(x[4] * 100) / 100, x[5], x[6]]), ids, cdet: [...byName.values()].map(y => [y[0], y[1], r2(y[2]), Math.round(y[3] * 100) / 100, y[4]]), tot: [...tot.entries()].map(([d, v]) => [d, r2(v)]) };
 }
 
 // Ad-level rows for matching partner names at campaign, ad set or ad level: [date, campaign, adSet, ad, spend, leads]

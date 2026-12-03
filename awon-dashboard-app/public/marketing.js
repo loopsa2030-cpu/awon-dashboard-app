@@ -15,7 +15,7 @@ const T = {
     spend: 'Spend', crmLeads: 'CRM leads', nativeLeads: 'Native leads', crmCpl: 'CRM CPL', nativeCpl: 'Native CPL', gap: 'Native vs CRM',
     visits: 'Website visits', paidVisits: 'Paid website visits', orgVisits: 'Organic website visits', cvr: 'CVR', clicks: 'Clicks', clickToVisit: 'Clicks to visits',
     leads: 'Leads', cpl: 'CPL', share: 'Share', platform: 'Platform', source: 'Source', city: 'City', date: 'Date', total: 'Total', week: 'Week',
-    vsPrev: 'vs previous period', national: 'All cities / national', untagged: 'Other paid (no platform)', brandCol: 'Branding (not in spend)', cvrCol: 'CVR (CRM leads ÷ GA4 sessions)', sessions: 'sessions',
+    vsPrev: 'vs previous period', national: 'All cities / national', untagged: 'Other paid (no platform)', brandCol: 'Branding (not in spend)', cvrCol: 'CVR (CRM leads ÷ GA4 sessions)', sessions: 'sessions', cpmCol: 'CPM', lctr: 'LCTR (link clicks ÷ impressions)',
     chkTitle: 'Data checks', chkSpend: 'Spend = ad accounts', chkSplit: 'Lead-gen + branding = account total', chkCrm: 'CRM leads = Odoo', chkSheet: 'Daily sheet paid', chkVs: 'vs accounts',
     chkMore: 'Day-by-day check', chkDay: 'Day', chkAcc: 'Account lead-gen', chkDash: 'Dashboard spend', chkTot: 'Account total', chkCrmCol: 'CRM: dashboard / Odoo',
     snapchat: 'Snapchat', google: 'Google Ads', meta: 'Meta', tiktok: 'TikTok',
@@ -75,7 +75,7 @@ const T = {
     spend: 'الإنفاق', crmLeads: 'عملاء CRM', nativeLeads: 'عملاء المنصة', crmCpl: 'تكلفة عميل CRM', nativeCpl: 'تكلفة عميل المنصة', gap: 'المنصة مقابل CRM',
     visits: 'زيارات الموقع', paidVisits: 'زيارات الموقع المدفوعة', orgVisits: 'زيارات الموقع العضوية', cvr: 'نسبة التحويل', clicks: 'النقرات', clickToVisit: 'النقرات إلى زيارات',
     leads: 'العملاء', cpl: 'تكلفة العميل', share: 'الحصة', platform: 'المنصة', source: 'المصدر', city: 'المدينة', date: 'التاريخ', total: 'الإجمالي', week: 'الأسبوع',
-    vsPrev: 'مقارنة بالفترة السابقة', national: 'كل المدن / وطني', untagged: 'مدفوع آخر (بدون منصة)', brandCol: 'التوعية (خارج الصرف)', cvrCol: 'نسبة التحويل (ليدز CRM ÷ جلسات GA4)', sessions: 'جلسة',
+    vsPrev: 'مقارنة بالفترة السابقة', national: 'كل المدن / وطني', untagged: 'مدفوع آخر (بدون منصة)', brandCol: 'التوعية (خارج الصرف)', cvrCol: 'نسبة التحويل (ليدز CRM ÷ جلسات GA4)', sessions: 'جلسة', cpmCol: 'تكلفة الألف ظهور (CPM)', lctr: 'نسبة النقر على الرابط (النقرات ÷ الظهور)',
     chkTitle: 'فحص البيانات', chkSpend: 'الصرف = الحسابات الإعلانية', chkSplit: 'توليد الليدز + التوعية = إجمالي الحساب', chkCrm: 'ليدز CRM = أودو', chkSheet: 'المدفوع في الشيت اليومي', chkVs: 'مقابل الحسابات',
     chkMore: 'الفحص يوماً بيوم', chkDay: 'اليوم', chkAcc: 'توليد الليدز في الحساب', chkDash: 'صرف اللوحة', chkTot: 'إجمالي الحساب', chkCrmCol: 'CRM: اللوحة / أودو',
     snapchat: 'سناب شات', google: 'إعلانات جوجل', meta: 'ميتا', tiktok: 'تيك توك',
@@ -167,7 +167,7 @@ function delta(cur, prev, good = 'up', minBase = 0) {
 }
 
 // ---------------- aggregation ----------------
-function blankP() { return { spend: 0, native: 0, crm: 0, clicks: 0, visits: 0, won: 0, kg: 0, brand: 0 }; }
+function blankP() { return { spend: 0, native: 0, crm: 0, clicks: 0, visits: 0, won: 0, kg: 0, brand: 0, impr: 0 }; }
 function aggregate(ds, from, to) {
   const A = { paid: {}, paidCity: {}, org: {}, wa: { spend: 0, crm: 0 }, waCity: {}, waR: { spend: 0, sent: 0, delivered: 0, seen: 0, leads: 0, n: 0 }, waRCity: {}, sheetCity: {}, orgSheetSpend: 0, orgVisitsAll: 0, days: {} };
   for (const p of [...PAID, 'untagged']) A.paid[p] = blankP();
@@ -180,7 +180,7 @@ function aggregate(ds, from, to) {
   const acct = {}; for (const p of PAID) acct[p] = {};
   const acc = (p, d) => acct[p][d] || (acct[p][d] = { lg: 0, br: 0, native: 0, clicks: 0, city: {} });
   const addSh = (o, p, v) => { o.tot += v; o.p[p] = (o.p[p] || 0) + v; };
-  for (const p of PAID) for (const [d, c, lg, sp, nl, ck] of ((ds.ads && ds.ads.camps && ds.ads.camps[p]) || [])) {
+  for (const p of PAID) for (const [d, c, lg, sp, nl, ck, im = 0] of ((ds.ads && ds.ads.camps && ds.ads.camps[p]) || [])) {
     if (d < from || d > to) continue;
     const a = acc(p, d);
     if (!lg) { a.br += sp; addSh(adBr[d] || (adBr[d] = { tot: 0, p: {} }), p, sp); addSh(perBr, p, sp); continue; }
@@ -188,8 +188,8 @@ function aggregate(ds, from, to) {
     const L = adLg[d] || (adLg[d] = { tot: 0, p: {}, city: {} });
     addSh(L, p, sp); addSh(perLg, p, sp);
     if (c) addSh(L.city[c] || (L.city[c] = { tot: 0, p: {} }), p, sp);
-    const x = A.paid[p]; x.native += nl; x.clicks += ck;
-    const y = pc(p, c); y.native += nl; y.clicks += ck;
+    const x = A.paid[p]; x.native += nl; x.clicks += ck; x.impr += im;
+    const y = pc(p, c); y.native += nl; y.clicks += ck; y.impr += im;
     const D = day(d); D.paidNative += nl; (D.paid[p] = D.paid[p] || blankP()).native += nl;
   }
   // fall back to the platform-level daily rows when campaign detail is missing
@@ -547,19 +547,19 @@ function render({ ds, from, to, lang, perf, cmp }) {
 
   // --- paid
   const paidRow = (p, x, q, cls = '') => {
-    const ccpl = cplOf(x.spend, x.crm), ncpl = cplOf(x.spend, x.native), gap = x.crm && x.native ? x.native / x.crm - 1 : null, cvr = div(x.crm, x.visits);
+    const ccpl = cplOf(x.spend, x.crm), cpm = x.impr ? x.spend / x.impr * 1000 : null, lctr = div(x.clicks, x.impr), gap = x.crm && x.native ? x.native / x.crm - 1 : null, cvr = div(x.crm, x.visits);
     return `<tr class="${cls}"><td>${p === 'total' ? esc(t('total')) : `<span class="plat"><i style="background:${COL[p]}"></i>${esc(pName(p))}</span>`}</td>
       <td>${num(fU(x.spend))}${delta(x.spend, q.spend, 'neutral')}</td>
       <td>${num(fN(x.crm))}${delta(x.crm, q.crm, 'up', 5)}</td>
-      <td>${num(fN(x.native))}</td>
       <td>${num(fC(ccpl))}${delta(ccpl, cplOf(q.spend, q.crm), 'down')}</td>
-      <td>${num(fC(ncpl))}</td>
+      <td>${num(fC(cpm))}${delta(cpm, q.impr ? q.spend / q.impr * 1000 : null, 'down')}</td>
+      <td>${num(fP(lctr, 2))}${delta(lctr, div(q.clicks, q.impr), 'up')}</td>
       <td class="${gap != null && Math.abs(gap) > 0.5 ? 'warnc' : ''}">${num(gap == null ? '-' : (gap > 0 ? '+' : '') + fP(gap, 0))}</td>
       <td>${num(fN(x.clicks))}</td>
       <td>${num(fP(cvr, 2))}${delta(cvr, div(q.crm, q.visits), 'up')}<span class="sub">${num(fN(x.visits))} ${esc(t('sessions'))}</span></td>
       <td class="muted">${num(p === 'untagged' ? '-' : fU(x.brand))}</td></tr>`;
   };
-  const paidHead = `<thead><tr><th>${t('platform')}</th><th>${t('spend')}</th><th>${t('crmLeads')}</th><th>${t('nativeLeads')}</th><th>${t('crmCpl')}</th><th>${t('nativeCpl')}</th><th>${t('gap')}</th><th>${t('clicks')}</th><th>${t('cvrCol')}</th><th>${t('brandCol')}</th></tr></thead>`;
+  const paidHead = `<thead><tr><th>${t('platform')}</th><th>${t('spend')}</th><th>${t('crmLeads')}</th><th>${t('crmCpl')}</th><th>${t('cpmCol')}</th><th>${t('lctr')}</th><th>${t('gap')}</th><th>${t('clicks')}</th><th>${t('cvrCol')}</th><th>${t('brandCol')}</th></tr></thead>`;
   const paidRows = [...PAID, 'untagged'].filter(p => p !== 'untagged' || C.paid.untagged.crm || C.paid.untagged.visits).map(p => paidRow(p, C.paid[p], P.paid[p])).join('');
   // data checks: the table must equal the ad accounts and Odoo, day by day
   const chkHtml = dataChecks(ds, C, from, end);
