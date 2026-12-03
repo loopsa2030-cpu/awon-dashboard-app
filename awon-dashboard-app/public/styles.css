@@ -520,3 +520,9 @@ td .dl{white-space:nowrap}
 .df-empty{padding:14px 18px;color:var(--muted);margin-top:14px}
 @media (max-width:900px){.df-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.df-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.df-grid{grid-template-columns:minmax(0,1fr)}.df-glob{flex-wrap:wrap}}
+
+/* Marketing > Paid: data checks (table vs ad accounts and Odoo) */
+.chk{padding:12px 16px}.chk-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.chk-b{font-size:12.5px;padding:3px 10px;border-radius:12px;white-space:nowrap}.chk-b.ok{background:#d9f3f1;color:#08786f}.chk-b.no{background:#f6e0da;color:#9b3b26;font-weight:600}.chk-b.info{background:rgba(29,74,79,.06);color:var(--muted)}
+.chk details{margin-top:8px}.chk summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.chk-t{font-size:12.5px}.chk-t tr.chk-bad td{background:#fbeeea}.chk-t td.chk-x{color:#9b3b26;font-weight:700}

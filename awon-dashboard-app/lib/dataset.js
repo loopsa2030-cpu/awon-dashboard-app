@@ -66,7 +66,11 @@ async function odooPart(to) {
   const groupOf = (src) => {
     const id = src ? src[0] : null, name = src ? src[1] : '';
     const c = odoo.classify(name);
-    if (/whatsapp.?paid|paid.?whatsapp/i.test(name)) return c;           // Meta click-to-WhatsApp is always Paid
+    // 1) the paid source-ID list decides paid leads and their platform
+    if (id && odoo.PAID_BY_ID[id]) return { group: 'paid', platform: odoo.PAID_BY_ID[id] === 'other' ? null : odoo.PAID_BY_ID[id] };
+    // 2) sources that are never paid (plain WhatsApp, paid-whatsapp, c4c, campaign sources)
+    if (id && odoo.NOT_PAID_SOURCES.includes(id)) { const g = fav.map[id] && fav.map[id] !== 'paid' ? fav.map[id] : (c.group !== 'paid' ? c.group : (/whatsapp|camp|old|loyal/i.test(name) ? 'wa' : 'organic')); return { group: g, platform: null }; }
+    // 3) everything else: the team's Odoo favourite filters, then the name rules
     if (id && fav.map[id]) return { group: fav.map[id], platform: fav.map[id] === 'paid' ? c.platform : null };
     unassigned.set(name || '(no source)', (unassigned.get(name || '(no source)') || 0) + 1);
     return c;
@@ -165,6 +169,7 @@ async function odooPart(to) {
 // Ad data: past days don't change, so after the first full load only the last ADS_WINDOW_DAYS are asked for,
 // at most once an hour, and merged into the saved rows. This keeps Supermetrics row usage small.
 const ADS_EVERY = 60 * 60 * 1000, ADS_WINDOW_DAYS = 7;
+const ADS_RULES = 'acct-objective-v1';   // bump to reload all ad history when the lead-gen / branding rules change
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 function platformsFrom(camps) {
   const out = {};
@@ -198,13 +203,15 @@ async function adsPart(to, previous) {
   const pv = provider();
   if (!pv.mod.configured()) return { platforms: {}, camps: {}, ga: [], meta: { mode: 'not configured', errors: [pv.name + ' is not configured.'] } };
   let prev = previous && previous.camps && Object.values(previous.camps).some(v => v && v.length) ? previous : null;
+  // Lead-gen/branding rules changed (Dec 2026, per-account objective rules): reload the full history once so old rows use them too
+  if (prev && prev.rules !== ADS_RULES) prev = { ...prev, fetchedAt: 0, camps: {}, cdet: null, tot: {} };
   const switching = prev && (prev.source || 'supermetrics') !== pv.name;
   if (prev && !switching && prev.fetchedAt && Date.now() - prev.fetchedAt < ADS_EVERY)
-    return { platforms: prev.platforms, camps: prev.camps, cdet: prev.cdet || {}, adet: prev.adet || {}, ga: prev.ga || [], fetchedAt: prev.fetchedAt, source: prev.source, meta: { mode: 'live', errors: prev.errors || [] } };
+    return { platforms: prev.platforms, camps: prev.camps, cdet: prev.cdet || {}, adet: prev.adet || {}, tot: prev.tot || {}, rules: prev.rules, ga: prev.ga || [], fetchedAt: prev.fetchedAt, source: prev.source, meta: { mode: 'live', errors: prev.errors || [] } };
   // First run on a new provider: load the full history from it, compare with what the old provider gave, then use it
   // Campaign-name rows (spend quality section) are new: when the saved copy has none, load from the start of last month once
   const monthBack = (() => { const d = new Date(to + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1, 1); return d.toISOString().slice(0, 10); })();
-  const from = prev && !switching ? (prev.cdet && prev.adet ? addDays(to, -ADS_WINDOW_DAYS) : monthBack) : FIRST_MONTH + '-01';
+  const from = prev && !switching && Object.values(prev.camps || {}).some(v => v && v.length) ? (prev.cdet && prev.adet ? addDays(to, -ADS_WINDOW_DAYS) : monthBack) : FIRST_MONTH + '-01';
   const r = await pv.mod.load(from, to);
   if (switching) { compareLog('ads compare ' + pv.name + ' vs ' + (prev.source || 'supermetrics') + ' [new, old]', r, prev); }
   const errors = [...(r.errors || [])];
@@ -226,10 +233,15 @@ async function adsPart(to, previous) {
     const old = (prev && prev.cdet && prev.cdet[p]) || [];
     cdet[p] = (failed(p) && !((r.cdet && r.cdet[p]) || []).length ? old : [...old.filter(x => x[0] < from), ...((r.cdet && r.cdet[p]) || [])]).filter(x => x[0] >= monthBack);
   }
+  const tot = {};
+  for (const p of Object.keys(ads.PLATFORMS)) {
+    const fresh = (r.tot && r.tot[p]) || [], old = (prev && prev.tot && prev.tot[p]) || [];
+    tot[p] = failed(p) && !fresh.length ? old : [...old.filter(x => x[0] < from), ...fresh];
+  }
   const oldGa = (prev && prev.ga) || [];
   const ga = failed('GA4') && !(r.ga || []).length ? oldGa : [...oldGa.filter(x => x[0] < from), ...(r.ga || [])];
   if (errors.length) console.error('ads: ' + errors.join(' | '));
-  return { platforms: platformsFrom(camps), camps, cdet, adet, ga, fetchedAt: Date.now(), source: pv.name, meta: { mode: 'live', errors, window: from } };
+  return { platforms: platformsFrom(camps), camps, cdet, adet, tot, rules: ADS_RULES, ga, fetchedAt: Date.now(), source: pv.name, meta: { mode: 'live', errors, window: from } };
 }
 
 // Never replace a complete donor split with one built without the history sheet
@@ -250,14 +262,14 @@ async function build() {
     timed('sheets', sheetsPart(to)),
     timed('wa', withTimeout(wadata.load(), 60000, 'WhatsApp report')).catch(e => { notes.push('WhatsApp report: ' + e.message); return cached && cached.data.waReport ? { rows: cached.data.waReport.rows, meta: { mode: 'cached', error: e.message } } : { rows: [], meta: { mode: 'error', error: e.message } }; }),
     timed('odoo', withTimeout(odooPart(to), 200000, 'Odoo')).catch(e => { notes.push('Odoo: ' + e.message); return cached ? { rows: cached.odoo.rows, donors: cached.data.donors, meta: { mode: 'cached', error: e.message } } : { rows: [], meta: { mode: 'error', error: e.message } }; }),
-    timed('ads', withTimeout(adsPart(to, cached && cached.ads), 240000, 'Ad data')).catch(e => { notes.push(e.message); return cached ? { platforms: cached.ads.platforms, camps: cached.ads.camps || {}, cdet: cached.ads.cdet || {}, adet: cached.ads.adet || {}, ga: cached.ads.ga || [], fetchedAt: cached.ads.fetchedAt, source: cached.ads.source, meta: { mode: 'cached', errors: [e.message] } } : { platforms: {}, camps: {}, ga: [], meta: { mode: 'error', errors: [e.message] } }; }),
+    timed('ads', withTimeout(adsPart(to, cached && cached.ads), 240000, 'Ad data')).catch(e => { notes.push(e.message); return cached ? { platforms: cached.ads.platforms, camps: cached.ads.camps || {}, cdet: cached.ads.cdet || {}, adet: cached.ads.adet || {}, tot: cached.ads.tot || {}, rules: cached.ads.rules, ga: cached.ads.ga || [], fetchedAt: cached.ads.fetchedAt, source: cached.ads.source, meta: { mode: 'cached', errors: [e.message] } } : { platforms: {}, camps: {}, ga: [], meta: { mode: 'error', errors: [e.message] } }; }),
     timed('kpi', withTimeout(kpi.build(kpiFrom, to), 120000, 'KPI data')).catch(e => { notes.push('KPI data: ' + e.message); return cached && cached.data.kpi ? cached.data.kpi : { mode: 'error', error: e.message, sources: [], leads: [], recv: [], cohort: [] }; }),
     timed('ops', withTimeout(ops.build(kpiFrom, monthEnd), 120000, 'Operations data')).catch(e => { notes.push('Operations data: ' + e.message); return cached && cached.data.ops ? cached.data.ops : { mode: 'error', error: e.message, drivers: {}, rows: [] }; }),
     timed('web', withTimeout(web.build(kpiFrom, to), 120000, 'Landing pages and organic social')).catch(e => { notes.push('Landing pages and organic social: ' + e.message); return cached && cached.data.web ? cached.data.web : { mode: 'error', error: e.message, pages: [], social: {} }; }),
   ]);
   const out = {
     generatedAt: new Date().toISOString(), firstMonth: FIRST_MONTH,
-    months: sh.months, odoo: { rows: od.rows, open: od.open || (cached && cached.data.odoo && cached.data.odoo.open) || null, drivers: od.drivers || (cached && cached.data.odoo && cached.data.odoo.drivers) || null }, donors: donorsOrPrevious(od.donors), ads: { platforms: ad.platforms, camps: ad.camps || {}, cdet: ad.cdet || {}, adet: ad.adet || {}, ga: ad.ga || [], fetchedAt: ad.fetchedAt || null, source: ad.source || null, errors: (ad.meta && ad.meta.errors) || [] },
+    months: sh.months, odoo: { rows: od.rows, open: od.open || (cached && cached.data.odoo && cached.data.odoo.open) || null, drivers: od.drivers || (cached && cached.data.odoo && cached.data.odoo.drivers) || null }, donors: donorsOrPrevious(od.donors), ads: { platforms: ad.platforms, camps: ad.camps || {}, cdet: ad.cdet || {}, adet: ad.adet || {}, tot: ad.tot || {}, rules: ad.rules || null, ga: ad.ga || [], fetchedAt: ad.fetchedAt || null, source: ad.source || null, errors: (ad.meta && ad.meta.errors) || [] },
     waReport: { rows: wa.rows }, kpi: kp, ops: op, web: wb,
     sources: { sheets: sh.meta, odoo: od.meta, ads: { mode: ad.meta.mode, errors: ad.meta.errors }, waReport: wa.meta },
     notes: [...sh.notes, ...notes],

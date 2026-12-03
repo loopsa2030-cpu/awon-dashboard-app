@@ -50,6 +50,18 @@ function ksaRange(field, from, to) {
 }
 
 // Source-name -> group / platform classification
+// CRM paid leads by Odoo source ID (authoritative; names are only a fallback for sources not listed here).
+const PAID_SOURCES = {
+  google: [440, 679, 550],
+  snapchat: [459, 801, 622],
+  tiktok: [443, 800, 624],
+  meta: [458, 802, 799, 625, 623, 4],
+  other: [768, 549, 5, 704, 591, 737, 717, 707, 745, 752, 756, 535, 718, 683, 798, 791, 792],   // paid, no platform
+};
+// Never paid: plain WhatsApp, paid-whatsapp, c4c and these campaign sources
+const NOT_PAID_SOURCES = [427, 770, 769, 806, 807, 808, 809, 810, 793, 797, 803, 749, 750, 758, 767];
+const PAID_BY_ID = {};
+for (const [p, ids] of Object.entries(PAID_SOURCES)) for (const id of ids) PAID_BY_ID[id] = p;
 function classify(src) {
   const s = String(src || '').toLowerCase();
   let platform = null;
@@ -76,4 +88,4 @@ function organicPlatform(src) {
   return 'o_other';
 }
 
-module.exports = { configured, readGroup, call, SCOPE, ksaRange, classify, organicPlatform };
+module.exports = { PAID_SOURCES, NOT_PAID_SOURCES, PAID_BY_ID, configured, readGroup, call, SCOPE, ksaRange, classify, organicPlatform };

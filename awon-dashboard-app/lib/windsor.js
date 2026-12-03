@@ -7,9 +7,24 @@ const ads = require('./ads');
 const ACC = {
   google:   { connector: 'google_ads', account: process.env.WINDSOR_GOOGLE_ACCOUNT || '505-956-3249', objective: 'advertising_channel_type', leads: 'conversions', clicks: 'clicks' },
   snapchat: { connector: 'snapchat', account: process.env.WINDSOR_SNAP_ACCOUNT || 'd73ea452-c58a-44e5-aa37-29e3205fcebe', objective: 'objective', leads: 'conversion_sign_ups', clicks: 'swipes' },
-  meta:     { connector: 'facebook', account: process.env.WINDSOR_META_ACCOUNT || '1219983855612087', objective: 'campaign_objective', leads: 'actions_offsite_conversion_fb_pixel_lead', alt: 'actions_onsite_conversion_messaging_conversation_started_7d', clicks: 'actions_link_click' },   // website leads; click-to-WhatsApp campaigns (no pixel leads) count conversations
+  meta:     { connector: 'facebook', account: process.env.WINDSOR_META_ACCOUNT || '1219983855612087', objective: 'campaign_objective', leads: 'actions_offsite_conversion_fb_pixel_lead', alt: 'actions_onsite_conversion_messaging_conversation_started_7d', clicks: 'inline_link_clicks' },   // website leads; click-to-WhatsApp campaigns (no pixel leads) count conversations
   tiktok:   { connector: 'tiktok', account: process.env.WINDSOR_TIKTOK_ACCOUNT || '7282306257200005121', objective: 'objective_type', leads: 'conversions', clicks: 'clicks' },
 };
+// Lead-gen vs branding, decided per AD ACCOUNT at campaign level (the platform is the account the row came from, never the
+// campaign name). Branding is kept out of paid spend and CPL and shown separately.
+//   Meta: OUTCOME_LEADS (and sales/conversions) plus click-to-WhatsApp campaigns named "WA Msgs"/"WA Leads" are lead-gen;
+//         OUTCOME_TRAFFIC / OUTCOME_ENGAGEMENT / awareness (profile visits, video views) are branding.
+//   Snapchat: AWARENESS_AND_ENGAGEMENT (and traffic / web view / video) is branding; lead, sales and web-conversion objectives are lead-gen.
+//   TikTok: ENGAGEMENT / VIDEO_VIEWS / TRAFFIC / REACH is branding; everything else is lead-gen.
+//   Google: everything is lead-gen.
+function isLeadgen(name, objective, campaign) {
+  const o = String(objective || '').toUpperCase().replace(/\s+/g, '_'), c = String(campaign || '');
+  if (name === 'google') return true;
+  if (name === 'meta') return /WA.?(MSGS|LEADS)/i.test(c) || /LEADS|LEAD_GENERATION|SALES|CONVERSIONS/.test(o);
+  if (name === 'snapchat') return !/AWARENESS|ENGAGEMENT|TRAFFIC|WEB_VIEW|VIDEO|REACH/.test(o);
+  if (name === 'tiktok') return !/ENGAGEMENT|VIDEO_VIEWS|TRAFFIC|REACH|AWARENESS/.test(o);
+  return true;
+}
 const GA4_ACCOUNT = process.env.WINDSOR_GA4_ACCOUNT || '359961543';
 const FX = Number(process.env.ADS_FX_TO_USD || 1);
 const r2 = v => Math.round(v * 100) / 100;
@@ -36,20 +51,21 @@ async function query(connector, account, fields, from, to, filter) {
 async function platform(name, from, to) {
   const a = ACC[name];
   const raw = await query(a.connector, a.account, ['date', 'campaign', 'campaign_id', a.objective, 'spend', a.leads, ...(a.alt ? [a.alt] : []), a.clicks], from, to);
-  const ids = {}, agg = new Map(), byName = new Map();
+  const ids = {}, agg = new Map(), byName = new Map(), tot = new Map();
   for (const r of raw) {
     const date = String(r.date).slice(0, 10), cname = String(r.campaign || '').trim();
     if (r.campaign_id) ids[String(r.campaign_id)] = cname;
     const sp = Number(r.spend) || 0, ld = Number(r[a.leads]) || (a.alt ? Number(r[a.alt]) || 0 : 0), ck = Number(r[a.clicks]) || 0;
+    tot.set(date, (tot.get(date) || 0) + sp * FX);   // the account's whole spend that day, whatever the objective
     if (!sp && !ld && !ck) continue;
-    const city = cityFromText(cname) || '', lg = ads._isLeadgen(ads.PLATFORMS[name], r[a.objective], cname) ? 1 : 0;
+    const city = cityFromText(cname) || '', lg = isLeadgen(name, r[a.objective], cname) ? 1 : 0;
     const nk = date + '|' + cname, y = byName.get(nk) || [date, cname, 0, 0, lg];
     y[2] += sp * FX; y[3] += ld; byName.set(nk, y);
     const k = date + '|' + city + '|' + lg;
     const x = agg.get(k) || [date, city, lg, 0, 0, 0];
     x[3] += sp * FX; x[4] += ld; x[5] += ck; agg.set(k, x);
   }
-  return { rows: [...agg.values()].map(x => [x[0], x[1], x[2], r2(x[3]), Math.round(x[4] * 100) / 100, x[5]]), ids, cdet: [...byName.values()].map(y => [y[0], y[1], r2(y[2]), Math.round(y[3] * 100) / 100, y[4]]) };
+  return { rows: [...agg.values()].map(x => [x[0], x[1], x[2], r2(x[3]), Math.round(x[4] * 100) / 100, x[5]]), ids, cdet: [...byName.values()].map(y => [y[0], y[1], r2(y[2]), Math.round(y[3] * 100) / 100, y[4]]), tot: [...tot.entries()].map(([d, v]) => [d, r2(v)]) };
 }
 
 // Ad-level rows for matching partner names at campaign, ad set or ad level: [date, campaign, adSet, ad, spend, leads]
@@ -91,10 +107,10 @@ async function load(from, to) {
     try { adet[k] = await adLevel(k, from, to); }
     catch (e) { adet[k] = null; errors.push(`${k} ad level: ${e.message}`); }
   }));
-  const camps = {}, names = {}, cdet = {};
-  for (const [k, r] of entries) { camps[k] = r.rows; cdet[k] = r.cdet || []; Object.assign(names, r.ids); }
+  const camps = {}, names = {}, cdet = {}, tot = {};
+  for (const [k, r] of entries) { camps[k] = r.rows; cdet[k] = r.cdet || []; tot[k] = r.tot || []; Object.assign(names, r.ids); }
   const ga = ads.gaAggregate(await gaP, names);
-  return { source: 'windsor', camps, cdet, adet, platforms: {}, ga, errors };
+  return { source: 'windsor', camps, cdet, adet, tot, platforms: {}, ga, errors };
 }
 
-module.exports = { load, configured, query };
+module.exports = { load, configured, query, isLeadgen };
