@@ -272,14 +272,14 @@ function partnerSection(ds, from, to) {
     const a = { leads: 0, recv: 0, kg: 0 }; for (const id of ids) { const v = Se[id]; if (v) { a.leads += v.leads; a.recv += v.recv; a.kg += v.kg; } }
     return { p, measurable, ...a };
   });
-  const active = rows.filter(r => r.leads > 0).length, leads = rows.reduce((a, r) => a + r.leads, 0), kg = rows.reduce((a, r) => a + r.kg, 0);
+  const active = rows.filter(r => r.leads > 0).length, leads = rows.reduce((a, r) => a + r.leads, 0);
   const actMin = parseFloat(String(PT.active || '').replace('–', '-')), actTxt = PT.active ? String(PT.active) : '';
   const card = (label, val, f, tgt, tf) => { const pr = pct(val, tgt); const c = pr == null ? '' : pr >= 1 ? 'good' : pr >= 0.9 ? 'warn' : 'bad'; return `<div class="kpi"><div class="k">${esc(label)}</div><div class="v">${num(f(val))}</div>${tgt ? bar(pr, c) : ''}<div class="t"><span>${tgt ? esc(t('ptTarget')) + ' ' + num(tf(tgt)) : ''}</span><span class="d ${c}">${pr == null ? '' : num(fP(pr))}</span></div></div>`; };
-  const cards = `<div class="kpis">${card(t('ptActive'), active, v => fN(v), isFinite(actMin) ? actMin : null, () => actTxt)}${card(t('ptLeads'), leads, v => fN(v), PT.leads, v => fN(v))}${card(t('ptKg'), kg, v => fN(v), PT.kg, v => fN(v))}</div>`;
-  const body = rows.length ? `<div class="panel"><div class="tbl-wrap"><table class="lst"><tr><th>${esc(t('ptName'))}</th><th>${esc(t('ptStart'))}</th><th>${esc(t('ptLeads'))}</th><th>${esc(t('ptRecv'))}</th><th>${esc(t('ptKg'))}</th><th>${esc(t('ptKgo'))}</th><th>${esc(t('ptShare'))}</th></tr>
-    ${rows.map(r => { if (!r.measurable) return `<tr class="warnrow"><td><b dir="auto">${esc(r.p.name)}</b></td><td>${esc(fDate(r.p.start))}</td><td colspan="5"><span class="dchip bad">${esc(t('ptNoSrc'))}</span> <span class="muted sm">${esc(t('ptNoSrcFix'))}</span></td></tr>`;
-      const sh = r.p.kg ? pct(r.kg, r.p.kg) : r.p.leads ? pct(r.leads, r.p.leads) : null;
-      return `<tr><td><b dir="auto">${esc(r.p.name)}</b></td><td>${esc(fDate(r.p.start))}</td><td>${num(fN(r.leads))}</td><td>${num(fN(r.recv))}</td><td>${num(fN(r.kg))}</td><td>${num(fN(div(r.kg, r.recv), 1))}</td><td>${sh == null ? esc(t('dash')) : num(fP(sh))}</td></tr>`; }).join('')}</table></div></div>`
+  const cards = `<div class="kpis">${card(t('ptActive'), active, v => fN(v), isFinite(actMin) ? actMin : null, () => actTxt)}${card(t('ptLeads'), leads, v => fN(v), PT.leads, v => fN(v))}</div>`;
+  const body = rows.length ? `<div class="panel"><div class="tbl-wrap"><table class="lst"><tr><th>${esc(t('ptName'))}</th><th>${esc(t('ptStart'))}</th><th>${esc(t('ptLeads'))}</th><th>${esc(t('ptShare'))}</th></tr>
+    ${rows.map(r => { if (!r.measurable) return `<tr class="warnrow"><td><b dir="auto">${esc(r.p.name)}</b></td><td>${esc(fDate(r.p.start))}</td><td colspan="2"><span class="dchip bad">${esc(t('ptNoSrc'))}</span> <span class="muted sm">${esc(t('ptNoSrcFix'))}</span></td></tr>`;
+      const sh = r.p.leads ? pct(r.leads, r.p.leads) : null;
+      return `<tr><td><b dir="auto">${esc(r.p.name)}</b></td><td>${esc(fDate(r.p.start))}</td><td>${num(fN(r.leads))}</td><td>${sh == null ? esc(t('dash')) : num(fP(sh))}</td></tr>`; }).join('')}</table></div></div>`
     : `<div class="panel"><p class="muted pad">${esc(t('ptEmpty'))}</p></div>`;
   return `<div class="sec-h"><h2>${esc(t('ptTitle'))}</h2><p>${esc(t('ptSub'))}</p></div>${cards}<div style="height:14px"></div>${body}<ul class="notes"><li>${esc(t('ptNotes'))}</li></ul>`;
 }
@@ -403,7 +403,7 @@ Object.assign(T.en, {
   ptReady: 'Launch readiness', ptReadySub: 'Must be in place before a partner launches, or its leads cannot be counted',
   rdSrc: 'Odoo source linked in Settings', rdAds: 'Ads named with the partner found', rdPage: 'Partner page ready and launch message agreed', rdPch: 'Partner channels activated', rdAch: 'Awon channels activated',
   rdAuto: 'Automatic', rdManual: 'Ticked in Settings',
-  ptNotes: ['Odoo has no ad-level tag (utm_content) on leads, so uplift uses the platform lead count without the Odoo cap, and CPK is per partner, not per ad.', 'Meta counts Website leads here, the number the benchmark is built on.', 'Lost leads with the reasons duplicate, prohibited items and out of coverage are removed from direct leads.'],
+  ptNotes: ['Odoo has no ad-level tag (utm_content) on leads, so uplift uses the platform lead count without the Odoo cap.', 'Meta counts Website leads here, the number the benchmark is built on.', 'Lost leads with the reasons duplicate, prohibited items and out of coverage are removed from direct leads.'],
   // settings
   sePtBench: 'Partner benchmarks (leads per $1,000)', sePtCpk: 'Partner CPK scenarios (USD per kg)', seEnd: 'End', seCities: 'Cities', seAliases: 'Other spellings in ad names',
   seAliasHint: 'Type a spelling and press Enter', seCityHint: 'Type a city and press Enter', seCosts: 'Other costs (not paid ads)', seCostAdd: 'Add a cost', seCostName: 'Item', seCostAmt: 'Cost this month (USD)',
@@ -433,7 +433,7 @@ Object.assign(T.ar, {
   ptReady: 'جاهزية الإطلاق', ptReadySub: 'لازم تكتمل قبل إطلاق أي شريك حتى يُحسب الليد',
   rdSrc: 'مصدر أودو مربوط في الإعدادات', rdAds: 'إعلانات باسم الشريك موجودة', rdPage: 'صفحة الشريك جاهزة ورسالة الإطلاق متفق عليها', rdPch: 'قنوات الشريك مفعلة', rdAch: 'قنوات عون مفعلة',
   rdAuto: 'تلقائي', rdManual: 'يُحدد في الإعدادات',
-  ptNotes: ['أودو لا يحفظ وسم الإعلان (utm_content) على الليد، لذلك الزيادة تعتمد على ليدز المنصة بدون سقف أودو، وتكلفة الكيلو لكل شريك وليس لكل إعلان.', 'ميتا تُحسب هنا بـ Website leads، وهو الرقم الذي بُني عليه البنش مارك.', 'الليدز المفقودة بسبب التكرار أو المواد الممنوعة أو خارج التغطية تُخصم من الليد المباشر.'],
+  ptNotes: ['أودو لا يحفظ وسم الإعلان (utm_content) على الليد، لذلك الزيادة تعتمد على ليدز المنصة بدون سقف أودو.', 'ميتا تُحسب هنا بـ Website leads، وهو الرقم الذي بُني عليه البنش مارك.', 'الليدز المفقودة بسبب التكرار أو المواد الممنوعة أو خارج التغطية تُخصم من الليد المباشر.'],
   sePtBench: 'بنش مارك الشراكات (ليدز لكل 1,000$)', sePtCpk: 'سيناريوهات تكلفة الكيلو للشراكات', seEnd: 'النهاية', seCities: 'المدن', seAliases: 'كتابات أخرى للاسم في الإعلانات',
   seAliasHint: 'اكتب الاسم واضغط Enter', seCityHint: 'اكتب المدينة واضغط Enter', seCosts: 'تكاليف أخرى (غير الإعلانات)', seCostAdd: 'إضافة تكلفة', seCostName: 'البند', seCostAmt: 'التكلفة هذا الشهر (دولار)',
   seChecks: 'قائمة الإطلاق', ckPage: 'صفحة الشريك ورسالة الإطلاق', ckPch: 'قنوات الشريك', ckAch: 'قنوات عون', seBand: 'النطاق (0.03 = ±3%)', seScen: n => `السيناريو ${n}`, sePick: 'السيناريو المختار',
@@ -560,8 +560,8 @@ function pipelineBoard() {
 function ptHero(R, to) {
   const PT = settings.partnerTargets || {}, f = ptPace(to);
   const tot = k => R.reduce((a, r) => a + (r[k] || 0), 0);
-  const total = tot('total'), direct = tot('valid'), uplift = tot('uplift'), indirect = tot('indirect'), kg = tot('kg'), paid = tot('paid'), other = tot('nonPaid'), spend = paid + other;
-  const target = PT.leads || R.reduce((a, r) => a + (r.tLeads || 0), 0) || null, kgT = PT.kg || R.reduce((a, r) => a + (r.tKg || 0), 0) || null;
+  const total = tot('total'), direct = tot('valid'), uplift = tot('uplift'), indirect = tot('indirect'), paid = tot('paid'), other = tot('nonPaid'), spend = paid + other;
+  const target = PT.leads || R.reduce((a, r) => a + (r.tLeads || 0), 0) || null;
   const should = target ? target * f : null, [pr, pl, pc] = ptStatus(total, should);
   const bar = (v, tg, sh, cls) => tg ? `<div class="bar sp-bar"><i class="${cls === 'bad' ? 'bad' : cls === 'warn' ? 'warn' : ''}" style="width:${Math.min(100, v / tg * 100)}%"></i><b class="mark" style="inset-inline-start:${Math.min(100, sh / tg * 100)}%"></b></div>` : '';
   return `<div class="pt-hero"><div class="panel sp-card"><div class="sp-top"><div class="sp-big">${num(fN(total))}<small>${esc(t('ptOfLeads'))} ${num(fN(target))} ${esc(t('ptLeadsU'))}</small></div>${pr !== '' ? `<span class="dchip ${pc}">${esc(pl)} · ${num(fP(pr))}</span>` : ''}</div>
@@ -569,8 +569,7 @@ function ptHero(R, to) {
     <div class="pt-tiles"><div class="panel pt-tile dk"><div class="k">① ${esc(t('ptDirect'))}</div><div class="v">${num(fN(direct))}</div><div class="s">${esc(t('ptDirectSub'))}</div></div>
     <div class="panel pt-tile"><div class="k">② ${esc(t('ptUplift'))}</div><div class="v">${num(fN(uplift))}</div><div class="s">${esc(t('ptUpliftSub'))}</div></div>
     <div class="panel pt-tile"><div class="k">③ ${esc(t('ptIndirect'))}</div><div class="v">${num(fN(indirect))}</div><div class="s">${esc(t('ptIndirectSub'))}</div></div>
-    <div class="panel pt-tile"><div class="k">${esc(t('ptKgT'))}</div><div class="v">${num(fN(kg))} <small>kg</small></div><div class="s">${kgT ? esc(t('ptTargetL')) + ' ' + num(fN(kgT)) + ' kg · ' + esc(t('ptShould')) + ' ' + num(fN(kgT * f)) : ''}</div></div>
-    <div class="panel pt-tile"><div class="k">${esc(t('ptSpendT'))}</div><div class="v">${num(fUSD(spend))}</div><div class="s">${esc(t('ptSpendSub')(fUSD(paid), fUSD(other)))} · ${esc(t('ptCpk'))} ${num(fUSD(div(spend, kg), 3))}</div></div></div></div>
+    <div class="panel pt-tile"><div class="k">${esc(t('ptSpendT'))}</div><div class="v">${num(fUSD(spend))}</div><div class="s">${esc(t('ptSpendSub')(fUSD(paid), fUSD(other)))} · ${esc(t('ptCpl'))} ${num(fUSD(div(spend, total), 2))}</div></div></div></div>
     <p class="muted sm pt-eq">${esc(t('ptEq3'))}</p>`;
 }
 function ptPerfSection(ds, from, to) {
@@ -587,15 +586,12 @@ function partnersTab(ds, from, to) {
   const card = r => {
     const p = r.p, sh = r.tLeads ? r.tLeads * f : null, [rr, rl, rc] = (p.start && p.start > to) ? ['', t('ptNotStarted'), 'idle'] : ptStatus(r.total, sh), mx = Math.max(1, r.gross);
     const col = (v, cls, lab) => `<div><span class="num ${cls}">${v}</span><i class="${cls}" style="height:${Math.max(3, Math.abs(+String(v).replace(/[^\d]/g, '')) / mx * 100)}%"></i><em>${esc(lab)}</em></div>`;
-    const ca = cpkAction(div(r.paid, r.kg));
     return `<div class="panel pt-card"><div class="pt-ch"><div><h3 dir="auto">${esc(p.name)}</h3><div class="muted sm">${esc((p.cities || []).join(' · ') || '')}${p.start ? ' · ' + esc(fDate(p.start)) : ''}${p.end ? ' – ' + esc(fDate(p.end)) : ''} · ${esc((p.sources || []).map(id => srcName(ds, id)).join(', ') || '–')}</div></div><span class="dchip ${rc}">${esc(rl)}${rr !== '' ? ' · ' + num(fP(rr)) : ''}</span></div>
       <div class="pt-wf">${col(fN(r.gross), 'g', t('wfGross'))}${col('−' + fN(r.dup), 'r', t('wfDup'))}${col('−' + fN(r.proh), 'r', t('wfProh'))}${col('−' + fN(r.out), 'r', t('wfOut'))}${col(fN(r.valid), 't', t('wfValid'))}</div>
       <dl class="pt-kv"><dt>${esc(t('ptDirect'))}</dt><dd>${num(fN(r.valid))}</dd><dt>${esc(t('ptAdsN')(r.adList.length))}</dt><dd>${num(fN(r.uplift))}</dd>${r.indirect ? `<dt>${esc(t('ptIndirect'))}</dt><dd>${num(fN(r.indirect))}</dd>` : ''}<dt class="b">${esc(t('ptTotal'))}</dt><dd class="b">${num(fN(r.total))}</dd></dl>
       ${r.tLeads ? `<div class="pt-mini"><i class="${rc}" style="width:${Math.min(100, r.total / r.tLeads * 100)}%"></i><b style="inset-inline-start:${Math.min(100, f * 100)}%"></b></div><div class="muted sm">${num(fN(r.total))} / ${num(fN(r.tLeads))} · ${esc(t('ptShould'))} ${num(fN(sh))}</div>` : ''}
-      <dl class="pt-kv"><dt>${esc(t('ptPick'))}</dt><dd>${num(fN(r.recv))}</dd><dt>${esc(t('ptKg'))}</dt><dd>${num(fN(r.kg))} kg${r.tKg ? ` <small class="muted">/ ${num(fN(r.tKg))}</small>` : ''}</dd></dl>
       <dl class="pt-kv"><dt>${esc(t('ptPaid'))}</dt><dd>${num(fUSD(r.paid))}</dd><dt>${esc(t('ptOther'))}</dt><dd>${num(fUSD(r.nonPaid))}</dd><dt class="b">${esc(t('ptSpend'))}</dt><dd class="b">${num(fUSD(r.spend))}</dd>
-      <dt>${esc(t('ptCpl'))}</dt><dd>${num(fUSD(div(r.spend, r.total), 2))}</dd><dt>${esc(t('ptCpk'))}</dt><dd>${num(fUSD(div(r.spend, r.kg), 3))}</dd></dl>
-      ${ca ? `<div class="pt-act"><span class="dchip ${ca[0]}">${esc(ca[1])}</span> <span class="muted sm">${esc(t('ptCpk'))} (${esc(t('ptPaid'))}) ${num(fUSD(div(r.paid, r.kg), 3))}</span></div>` : ''}</div>`;
+      <dt>${esc(t('ptCpl'))}</dt><dd>${num(fUSD(div(r.spend, r.total), 2))}</dd></dl></div>`;
   };
   const cards = `<div class="sec-h"><h2>${esc(t('ptCards'))}</h2><p>${esc(t('ptCardsSub'))}</p></div><div class="pt-cards">${R.map(card).join('')}</div>`;
   const ads = R.flatMap(r => r.adList.map(a => ({ ...a, pn: r.p.name })));
@@ -607,15 +603,13 @@ function partnersTab(ds, from, to) {
       <td><span class="dchip ${a.state === 'above' ? 'good' : a.state === 'below' ? 'bad' : ''}">${esc(a.state === 'above' ? t('ptAbove') : a.state === 'below' ? t('ptBelow') : t('ptNoBench'))}</span></td></tr>`).join('')}
     <tr class="tot"><td>${esc(t('total') || 'Total')}</td><td></td><td></td><td class="n">${num(fUSD(paid))}</td><td></td><td class="n">${num(fN(ads.reduce((s, a) => s + (a.expected || 0), 0)))}</td><td class="n">${num(fN(ads.reduce((s, a) => s + a.leads, 0)))}</td><td class="n"><b>${num(fN(uplift))}</b></td><td></td></tr></tbody></table></div>`
     : `<p class="muted">${esc(t('ptNoAds'))}</p>`}</div>`;
-  const B = settings.partnerBench || {}, Cp = settings.partnerCpk || {};
+  const B = settings.partnerBench || {};
   const vals = PB_PLATS.flatMap(p => PB_CITIES.map(c => (B[p] || {})[c]).filter(v => v != null)), lo = Math.min(...vals), hi = Math.max(...vals);
   const shade = v => { const x = hi > lo ? (v - lo) / (hi - lo) : 1; return `background:rgba(12,163,157,${(0.12 + x * 0.88).toFixed(2)});color:${x > 0.45 ? '#fff' : 'var(--ink)'}`; };
-  const bench = `<div class="sec-h"><h2>${esc(t('ptBench'))}</h2><p>${esc(t('ptBenchSub'))}</p></div><div class="pt-g2"><div class="panel"><div class="tbl-wrap"><table class="pt-bm"><tr><th></th>${PB_PLATS.map(p => `<th>${esc(t(p))}</th>`).join('')}</tr>
+  const bench = `<div class="sec-h"><h2>${esc(t('ptBench'))}</h2><p>${esc(t('ptBenchSub'))}</p></div><div><div class="panel"><div class="tbl-wrap"><table class="pt-bm"><tr><th></th>${PB_PLATS.map(p => `<th>${esc(t(p))}</th>`).join('')}</tr>
     ${PB_CITIES.map(c => `<tr><th scope="row">${esc(CL[c])}</th>${PB_PLATS.map(p => { const v = (B[p] || {})[c]; return v != null ? `<td style="${shade(v)}">${num(fN(v))}</td>` : `<td class="fb">${num(fN((B[p] || {}).all))}*</td>`; }).join('')}</tr>`).join('')}
     <tr class="all"><th scope="row">${esc(t('ptAll'))}</th>${PB_PLATS.map(p => `<td>${num(fN((B[p] || {}).all))}</td>`).join('')}</tr></table></div><p class="muted sm">* ${esc(t('ptBenchNote'))}</p></div>
-    <div class="panel"><h3 class="ch">${esc(t('ptCpkT'))}</h3><table class="lst"><tr><th>${esc(t('ptScen'))}</th><th class="n">${esc(t('ptCpkT'))}</th><th class="n">±${num(fN((Cp.band == null ? 0.03 : Cp.band) * 100, 0))}% ${esc(t('ptBand'))}</th></tr>
-    ${(Cp.s || []).map((v, i) => { const b = Cp.band == null ? 0.03 : Cp.band; return `<tr${(Cp.pick || 2) === i + 1 ? ' class="sel"' : ''}><td>${num(i + 1)}${(Cp.pick || 2) === i + 1 ? ' · ' + esc(t('ptSel')) : ''}</td><td class="n">${num(fUSD(v, 3))}</td><td class="n">${v ? num(fUSD(v * (1 - b), 3) + ' – ' + fUSD(v * (1 + b), 3)) : ''}</td></tr>`; }).join('')}</table>
-    <p class="muted sm">${esc(t('ptCpkRule'))}</p></div></div>`;
+</div>`;
   const ck = v => v ? '<span class="pt-y">✓</span>' : '<span class="pt-x">✗</span>';
   const ready = `<div class="sec-h"><h2>${esc(t('ptReady'))}</h2><p>${esc(t('ptReadySub'))}</p></div><div class="panel"><div class="tbl-wrap"><table class="lst"><thead><tr><th></th><th></th>${R.map(r => `<th dir="auto">${esc(r.p.name)}</th>`).join('')}</tr></thead><tbody>
     ${[['rdSrc', 'rdAuto', r => (r.p.sources || []).length > 0], ['rdAds', 'rdAuto', r => r.adList.length > 0], ['rdPage', 'rdManual', r => r.p.checks && r.p.checks.page], ['rdPch', 'rdManual', r => r.p.checks && r.p.checks.partnerCh], ['rdAch', 'rdManual', r => r.p.checks && r.p.checks.awonCh]]
@@ -632,14 +626,14 @@ function pipelineSettingsHTML() {
       <button class="chip" data-pladd="${st}">+ ${esc(t('plAdd'))}</button></div>`).join('')}</section>`;
 }
 function partnerSettingsHTML(ds) {
-  const B = settings.partnerBench, Cp = settings.partnerCpk, CL = CITY_LBL[lang];
+  const B = settings.partnerBench, CL = CITY_LBL[lang];
   const cityOpts = Object.values(CITY_LBL.en).concat(Object.values(CITY_LBL.ar)).map(c => `<option value="${esc(c)}">`).join('');
   const chk = (path, v, lab) => `<label class="se-ck"><input type="checkbox" data-path="${path}" ${v ? 'checked' : ''}> ${esc(lab)}</label>`;
   return `<datalist id="dl-city">${cityOpts}</datalist>
   <section class="panel se-card"><h3 class="ch">${esc(t('sePt'))}</h3><div class="se-grid">
-    ${fld(t('tgtActive'), inp('partnerTargets.active', settings.partnerTargets.active))}${fld(t('tgtLeads'), inp('partnerTargets.leads', settings.partnerTargets.leads, 'number'))}${fld(t('tgtKg'), inp('partnerTargets.kg', settings.partnerTargets.kg, 'number'))}</div>
+    ${fld(t('tgtActive'), inp('partnerTargets.active', settings.partnerTargets.active))}${fld(t('tgtLeads'), inp('partnerTargets.leads', settings.partnerTargets.leads, 'number'))}</div>
     ${(settings.partners || []).map((p, i) => `<div class="se-item"><div class="se-grid">${fld(t('name'), inp(`partners.${i}.name`, p.name))}${fld(t('start'), inp(`partners.${i}.start`, p.start, 'date'))}${fld(t('seEnd'), inp(`partners.${i}.end`, p.end, 'date'))}
-      ${fld(t('tgtLeads'), inp(`partners.${i}.leads`, p.leads, 'number'))}${fld(t('tgtKg'), inp(`partners.${i}.kg`, p.kg, 'number'))}</div>
+      ${fld(t('tgtLeads'), inp(`partners.${i}.leads`, p.leads, 'number'))}</div>
       ${fld(t('sources'), chipsField(`partners.${i}.sources`, p.sources || [], t('srcHint'), 'dl-src'))}
       <div class="se-grid">${fld(t('seIndBulk'), inp(`partners.${i}.indirectLeads`, p.indirectLeads, 'number', 'min="0" step="1" inputmode="numeric"'))}</div>
       ${fld(t('seCities'), chipsField(`partners.${i}.cities`, p.cities || [], t('seCityHint'), 'dl-city'))}
@@ -652,8 +646,7 @@ function partnerSettingsHTML(ds) {
     <button class="chip" data-new="partners">+ ${esc(t('add'))}</button>
     <div class="se-sub"><b>${esc(t('sePtBench'))}</b><div class="tbl-wrap"><table class="se-bm"><tr><th></th>${PB_PLATS.map(p => `<th>${esc(t(p))}</th>`).join('')}</tr>
       ${['all', ...PB_CITIES].map(c => `<tr><th scope="row">${esc(c === 'all' ? t('ptAll') : CL[c])}</th>${PB_PLATS.map(p => `<td>${inp(`partnerBench.${p}.${c}`, (B[p] || {})[c], 'number', 'step="any" min="0"')}</td>`).join('')}</tr>`).join('')}</table></div></div>
-    <div class="se-sub"><b>${esc(t('sePtCpk'))}</b><div class="se-grid">${[0, 1, 2].map(k => fld(t('seScen')(k + 1), inp(`partnerCpk.s.${k}`, Cp.s[k], 'number', 'step="any" min="0"'))).join('')}
-      ${fld(t('sePick'), `<select data-path="partnerCpk.pick">${[1, 2, 3].map(k => `<option value="${k}" ${Cp.pick === k ? 'selected' : ''}>${k}</option>`).join('')}</select>`)}${fld(t('seBand'), inp('partnerCpk.band', Cp.band, 'number', 'step="any" min="0"'))}</div></div></section>`;
+    </section>`;
 }
 
 // ---------------- settings screen ----------------
