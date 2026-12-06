@@ -369,6 +369,9 @@ function renderPerf() {
     return `<div class="sg"><h3>${esc(t(g))}</h3><div class="meta">${esc(t('groupMeta')(fmtUSD(x.spend), fmtN(x.weight)))}</div>
       <div class="v"><span class="lbl">${esc(t('cpkLbl'))}</span><span class="num cpk-cell ${s}">${fmtC(x.cpk)}</span><span class="t">${esc(t('cpkTgtLbl'))} ${num(fmtC(x.cpkT))}</span>${perfC ? `<span class="t">${esc(cmpShort())} ${dchg(x.cpk, perfC.groups[g].cpk, 'cost') || '-'}</span>` : ''}</div></div>`;
   }).join('');
+  // the same headline and source-group cards at the top of the Marketing tab (same numbers, same date filter)
+  $('#mktHeadline').innerHTML = $('#headline').innerHTML;
+  $('#mktGroups').innerHTML = $('#groups').innerHTML;
   const gl = g => kpi(`${t(g)}: ${t('leads')}`, G[g].leads, G[g].leadsT, v => fmtN(v), 'volume', MT.groups && MT.groups[g].leadsT, pc(p => p.groups[g].leads));
   const dna = donorsNA(), D0 = perf.donors, DC = perfC && perfC.donors;
   $('#kpiMkt').innerHTML = [

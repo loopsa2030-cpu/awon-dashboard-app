@@ -526,3 +526,4 @@ td .dl{white-space:nowrap}
 .chk-b{font-size:12.5px;padding:3px 10px;border-radius:12px;white-space:nowrap}.chk-b.ok{background:#d9f3f1;color:#08786f}.chk-b.no{background:#f6e0da;color:#9b3b26;font-weight:600}.chk-b.info{background:rgba(29,74,79,.06);color:var(--muted)}
 .chk details{margin-top:8px}.chk summary{cursor:pointer;font-size:13px;color:var(--muted)}
 .chk-t{font-size:12.5px}.chk-t tr.chk-bad td{background:#fbeeea}.chk-t td.chk-x{color:#9b3b26;font-weight:700}
+#mktGroups{margin-bottom:18px}
