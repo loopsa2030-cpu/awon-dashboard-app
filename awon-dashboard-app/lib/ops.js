@@ -23,7 +23,7 @@ async function build(from, to) {
   if (!odoo.configured()) return { mode: 'not configured', drivers: {}, rows: [] };
   const ck = from + '|' + to, hit = cache.get(ck);
   if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.v;
-  const g = await odoo.readGroup('crm.lead', [['date_deadline', '>=', from], ['date_deadline', '<=', to], ['delivery_employee_id', '!=', false]],
+  const g = await odoo.readGroup('crm.lead', [...odoo.SCOPE, ['date_deadline', '>=', from], ['date_deadline', '<=', to], ['delivery_employee_id', '!=', false]],
     ['total_weight:sum'], ['date_deadline:day', 'delivery_employee_id', 'state_id', 'delivery_status', 'active'], { context: { active_test: false } });
   const v = { mode: 'live', from, to, ...shape(g) };
   cache.set(ck, { at: Date.now(), v });

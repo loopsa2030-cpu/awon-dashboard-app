@@ -35,9 +35,12 @@ async function readGroup(model, domain, fields, groupby, extra = {}) {
   return call(model, 'read_group', [domain, fields, groupby], { lazy: false, ...extra });
 }
 
-// Scope: Awon only (exclude Sutra / Cash4Clothes by tag and by source name)
+// Scope: Awon only. Cash4Clothes (C4C) is a separate project whose leads share Awon's sources (snapchat, ig, fb,
+// tiktok...), so it is excluded by its tag (the `tags` field and the CRM tag "Cash4Clothes", id 3) and by source name.
+const C4C_TAG_ID = 3;
 const SCOPE = [
   ['tags', 'not in', ['Sutra', 'Cash4Clothes']],
+  ['tag_ids', 'not in', [C4C_TAG_ID]],
   ['hubspot_source_name', 'not ilike', 'sutra'],
   ['hubspot_source_name', 'not ilike', 'cash4'],
 ];
