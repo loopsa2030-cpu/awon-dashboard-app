@@ -706,6 +706,7 @@ function render({ ds, from, to, lang, perf, cmp }) {
     <div class="panel"><div class="tbl-head"><h3 class="ch">${t('cohortTitle')}</h3>${chips('cohortMetric', [['cpl', t('mCpl')], ['leads', t('mLeads')], ['spend', t('mSpend')]])}</div>
       <div class="tbl-wrap"><table class="mk cohort"><thead><tr><th>${t('source')}</th>${weeks.map(w => `<th>${num(w.slice(5))}</th>`).join('')}</tr></thead><tbody>${cohortRows}</tbody></table></div>
       <p class="trend-note" style="padding:0 18px 14px">${esc(t('cohortNote'))}</p></div>
+    <div id="mkHours" style="margin-top:14px"></div>
     <div class="grid2" style="margin-top:14px">
       <div class="panel"><h3 class="ch" style="padding:16px 18px 0">${t('weekdayTitle')}</h3><div class="tbl-wrap"><table class="mk"><thead><tr><th></th>${wdNames.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>
         ${wdRow(t('paid') + ': ' + t('crmLeads'), x => x.paid / x.n, v => fN(v))}
@@ -799,6 +800,7 @@ function render({ ds, from, to, lang, perf, cmp }) {
 
   // driver forecast from paid spend (public/drivers.js), under the city charts
   if (window.AwonDrivers) AwonDrivers.render({ ds, to, lang: L, el: 'mkDrivers' });
+  if (window.AwonHours) AwonHours.render({ ds, to, lang: L, el: 'mkHours' });
   pace.forEach((p, i) => { const c = paceCol(p.pct); chart('mkPace' + i, { data: { labels: paceDays.map(d => d.slice(5)), datasets: [
       { type: 'line', label: t('paceAct'), data: p.act, borderColor: c, backgroundColor: c + '22', fill: true, pointRadius: 0, borderWidth: 2, tension: .2 },
       { type: 'line', label: t('paceTgt'), data: p.tgt, borderColor: '#15373a', borderDash: [4, 3], pointRadius: 0, borderWidth: 1.2, fill: false }] },
