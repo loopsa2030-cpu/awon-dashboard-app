@@ -95,6 +95,11 @@ async function odooPart(to) {
         a.p += g.__count; a.kg += g.total_weight || 0; if (g.delivery_employee_id) a.dr.add(g.delivery_employee_id[0]); m.set(k, a); }
       return [...m.entries()].map(([k, a]) => [...k.split('|'), a.p, a.dr.size, r2(a.kg)]); })
     .catch(e => { console.error('drivers', e.message); return null; });
+  // Lead arrival by hour (Riyadh) for the last 28 days (4 of each weekday): Marketing > Cohorts "time of day".
+  // search_read keeps the payload small (two fields per lead); grouped below with the same source groups as the rest.
+  const hFrom = (() => { const d = new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 28); return d.toISOString().slice(0, 10); })();
+  const hoursRawP = odoo.call('crm.lead', 'search_read', [[...odoo.SCOPE, ...odoo.ksaRange('create_date', hFrom, to)]], { fields: ['create_date', 'source_id'] })
+    .catch(e => { console.error('lead hours', e.message); return null; });
   const [res, won] = await Promise.all([
     odoo.readGroup('crm.lead', [...odoo.SCOPE, ...odoo.ksaRange('create_date', FIRST_MONTH + '-01', to)],
       ['total_weight:sum'], ['create_date:day', 'state_id', 'source_id', 'stage_id']),
@@ -117,6 +122,21 @@ async function odooPart(to) {
     a[5] += g.__count; a[6] = r2(a[6] + (g.total_weight || 0));
     agg.set(k, a);
   }
+  let hours = null;
+  try {
+    const raw = await hoursRawP;
+    if (raw) {
+      const hm = new Map();
+      for (const o of raw) {
+        if (!o.create_date) continue;
+        const t = new Date(new Date(o.create_date.replace(' ', 'T') + 'Z').getTime() + 3 * 3600e3).toISOString();
+        const g = groupOf(o.source_id).group || 'other';
+        const k = t.slice(0, 10) + '|' + Number(t.slice(11, 13)) + '|' + g;
+        hm.set(k, (hm.get(k) || 0) + 1);
+      }
+      hours = [...hm.entries()].map(([k, n]) => { const [d, h, g] = k.split('|'); return [d, Number(h), g, n]; });
+    }
+  } catch (e) { console.error('lead hours', e.message); }
   const unassignedCounts = new Map(unassigned);     // counted per group-by bucket, used only for the warning list
 
   // New vs returning donors, matched by phone: a phone's first-ever received donation (Odoo + old customer data)
@@ -128,7 +148,7 @@ async function odooPart(to) {
   try { hist = await withTimeout(history.load(), 120000, 'Customer history sheet'); }
   catch (e) { histNote = 'Customer history sheet: ' + e.message; }
   if (!hist || !hist.size) {
-    return { rows: [...agg.values()], open: await openP, drivers: await driversP, donors: { base: FIRST_MONTH + '-01', rows: [], historyPhones: 0, unavailable: true, note: histNote || 'Customer history sheet is empty' },
+    return { rows: [...agg.values()], open: await openP, drivers: await driversP, hours, donors: { base: FIRST_MONTH + '-01', rows: [], historyPhones: 0, unavailable: true, note: histNote || 'Customer history sheet is empty' },
       meta: { mode: 'live', favourites: fav.used, unassigned: [...unassignedCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(x => x[0]) } };
   }
   const base = Date.parse(FIRST_MONTH + '-01T00:00:00Z');
@@ -160,6 +180,7 @@ async function odooPart(to) {
   return {
     open: await openP,
     drivers: await driversP,
+    hours,
     rows: [...agg.values()],
     donors: { base: FIRST_MONTH + '-01', rows: donorRows, historyPhones: hist.size, note: null },
     meta: { mode: 'live', favourites: fav.used, unassigned: [...unassignedCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(x => x[0]) },
@@ -269,7 +290,7 @@ async function build() {
   ]);
   const out = {
     generatedAt: new Date().toISOString(), firstMonth: FIRST_MONTH,
-    months: sh.months, odoo: { rows: od.rows, open: od.open || (cached && cached.data.odoo && cached.data.odoo.open) || null, drivers: od.drivers || (cached && cached.data.odoo && cached.data.odoo.drivers) || null }, donors: donorsOrPrevious(od.donors), ads: { platforms: ad.platforms, camps: ad.camps || {}, cdet: ad.cdet || {}, adet: ad.adet || {}, tot: ad.tot || {}, rules: ad.rules || null, ga: ad.ga || [], fetchedAt: ad.fetchedAt || null, source: ad.source || null, errors: (ad.meta && ad.meta.errors) || [] },
+    months: sh.months, odoo: { rows: od.rows, open: od.open || (cached && cached.data.odoo && cached.data.odoo.open) || null, drivers: od.drivers || (cached && cached.data.odoo && cached.data.odoo.drivers) || null, hours: od.hours || (cached && cached.data.odoo && cached.data.odoo.hours) || null }, donors: donorsOrPrevious(od.donors), ads: { platforms: ad.platforms, camps: ad.camps || {}, cdet: ad.cdet || {}, adet: ad.adet || {}, tot: ad.tot || {}, rules: ad.rules || null, ga: ad.ga || [], fetchedAt: ad.fetchedAt || null, source: ad.source || null, errors: (ad.meta && ad.meta.errors) || [] },
     waReport: { rows: wa.rows }, kpi: kp, ops: op, web: wb,
     sources: { sheets: sh.meta, odoo: od.meta, ads: { mode: ad.meta.mode, errors: ad.meta.errors }, waReport: wa.meta },
     notes: [...sh.notes, ...notes],
