@@ -3,7 +3,7 @@
 (function () {
 const T = {
   en: {
-    title: 'Leads by time of day', sub: n => `Riyadh time, last ${n} days. Darker = more of that day's leads came in that hour.`,
+    title: 'Leads by time of day', sub: n => `Riyadh time, last ${n} days. Hover a cell for the number of leads.`, low: 'Quiet', high: 'Busy',
     total: 'Total', paid: 'Paid', organic: 'Organic', wa: 'WhatsApp', leads: 'Leads', share: '% of day',
     day: 'Day', sum: 'Total', avg: 'Average / day', cum: 'Cumulative %', today: 'so far',
     peak: (h, p) => `Busiest hour: <b>${h}</b> (${p} of the day)`, half: h => `Half of the day's leads are in by <b>${h}</b>`,
@@ -11,7 +11,7 @@ const T = {
     noData: 'Hourly lead data from Odoo appears after the next data refresh.',
   },
   ar: {
-    title: 'الليدز حسب ساعة اليوم', sub: n => `بتوقيت الرياض، آخر ${n} يوماً. الأغمق = نسبة أكبر من ليدز ذلك اليوم وصلت في تلك الساعة.`,
+    title: 'الليدز حسب ساعة اليوم', sub: n => `بتوقيت الرياض، آخر ${n} يوماً. مرّر على الخانة لعدد الليدز.`, low: 'هادئ', high: 'مزدحم',
     total: 'الإجمالي', paid: 'مدفوع', organic: 'عضوي', wa: 'واتساب', leads: 'الليدز', share: '% من اليوم',
     day: 'اليوم', sum: 'الإجمالي', avg: 'المتوسط / يوم', cum: 'النسبة التراكمية', today: 'حتى الآن',
     peak: (h, p) => `أكثر ساعة: <b>${h}</b> (${p} من اليوم)`, half: h => `نصف ليدز اليوم تصل قبل <b>${h}</b>`,
@@ -20,7 +20,7 @@ const T = {
   },
 };
 let lang = 'en';
-const st = { g: 'total', m: 'leads' };
+const st = { g: 'total' };
 const t = k => T[lang][k];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (v, d = 0) => (v == null || !isFinite(v) ? '–' : new Intl.NumberFormat(lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US', { maximumFractionDigits: d, minimumFractionDigits: d }).format(v));
@@ -49,25 +49,27 @@ function render({ ds, to, lang: l, el }) {
   let run = 0; const cum = avg.map(v => (run += v) / (avgTot || 1));
   const peakH = avg.indexOf(Math.max(...avg)), halfH = cum.findIndex(v => v >= 0.5);
   const part = (a, b) => avg.slice(a, b).reduce((x, y) => x + y, 0) / (avgTot || 1);
-  const val = (arr, h) => { const s = arr.reduce((a, b) => a + b, 0); return st.m === 'share' ? (s ? arr[h] / s : 0) : arr[h]; };
   let max = 0; days.forEach(d => { const s = H[d].reduce((a, b) => a + b, 0); H[d].forEach(v => { const x = s ? v / s : 0; if (x > max) max = x; }); });
+  // heat scale: pale yellow -> orange -> deep red, by the hour's share of that day's leads
+  const STOPS = [[255, 247, 214], [254, 217, 118], [253, 141, 60], [227, 26, 28], [128, 0, 38]];
+  const heat = a => { const x = Math.max(0, Math.min(1, a)) * (STOPS.length - 1), i = Math.min(Math.floor(x), STOPS.length - 2), f = x - i;
+    return 'rgb(' + STOPS[i].map((c, j) => Math.round(c + (STOPS[i + 1][j] - c) * f)).join(',') + ')'; };
   const cell = (arr, h) => {
-    const s = arr.reduce((a, b) => a + b, 0), share = s ? arr[h] / s : 0, a = max ? Math.min(share / max, 1) : 0;
-    const v = val(arr, h), txt = st.m === 'share' ? (v ? nf(v * 100, 0) : '') : (v ? nf(v) : '');
-    return `<td class="lh-c" style="background:rgba(12,163,157,${(a * 0.85).toFixed(2)});${a > 0.55 ? 'color:#fff' : ''}" title="${esc(hh(h))}: ${nf(arr[h])} (${pc(share)})">${num(txt)}</td>`;
+    const s = arr.reduce((a, b) => a + b, 0), share = s ? arr[h] / s : 0;
+    return `<td class="lh-c" style="background:${heat(max ? share / max : 0)}" title="${esc(hh(h))}: ${nf(arr[h])} ${esc(t('leads').toLowerCase())} (${pc(share)})"></td>`;
   };
-  const chip = (k, v, lab) => `<button class="chip" data-lh-${k}="${v}" aria-pressed="${st[k] === v}">${esc(lab)}</button>`;
+  const chip = (v, lab) => `<button class="chip" data-lh-g="${v}" aria-pressed="${st.g === v}">${esc(lab)}</button>`;
+  const lbl = h => (h % 3 === 0 ? num(String(h).padStart(2, '0')) : '');
   root.innerHTML = `<div class="panel lh">
     <div class="tbl-head"><div><h3 class="ch">${esc(t('title'))}</h3><p class="muted lh-sub">${esc(t('sub')(days.length))}</p></div>
-      <div class="lh-chips">${['total', 'paid', 'organic', 'wa'].map(g => chip('g', g, t(g))).join('')}<span class="lh-sep"></span>${chip('m', 'leads', t('leads'))}${chip('m', 'share', t('share'))}</div></div>
-    <div class="lh-sum"><span>${t('peak')(hh(peakH), pc(avg[peakH] / (avgTot || 1)))}</span><span>${t('half')(hh(halfH + 1))}</span><span>${t('night')(pc(part(0, 6)))}</span><span>${t('eve')(pc(part(18, 24)))}</span></div>
-    <div class="tbl-wrap tall"><table class="lh-t"><thead><tr><th>${esc(t('day'))}</th>${Array.from({ length: 24 }, (_, h) => `<th>${num(String(h).padStart(2, '0'))}</th>`).join('')}<th>${esc(t('sum'))}</th></tr></thead>
+      <div class="lh-chips">${['total', 'paid', 'organic', 'wa'].map(g => chip(g, t(g))).join('')}</div></div>
+    <div class="lh-sum"><span>${t('peak')(hh(peakH), pc(avg[peakH] / (avgTot || 1)))}</span><span>${t('half')(hh(halfH + 1))}</span>
+      <span class="lh-leg">${esc(t('low'))}<i style="background:linear-gradient(90deg,${[0, .25, .5, .75, 1].map(heat).join(',')})"></i>${esc(t('high'))}</span></div>
+    <div class="tbl-wrap"><table class="lh-t"><thead><tr><th></th>${Array.from({ length: 24 }, (_, h) => `<th>${lbl(h)}</th>`).join('')}<th>${esc(t('sum'))}</th></tr></thead>
     <tbody>${days.map(d => `<tr><td class="lh-d">${esc(fD(d))}${d === today ? ` <small class="muted">${esc(t('today'))}</small>` : ''}</td>${H[d].map((_, h) => cell(H[d], h)).join('')}<td class="lh-tot">${num(nf(H[d].reduce((a, b) => a + b, 0)))}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>${esc(t('avg'))}</td>${avg.map(v => `<td>${num(st.m === 'share' ? nf(v / (avgTot || 1) * 100, 0) : nf(v))}</td>`).join('')}<td>${num(nf(avgTot))}</td></tr>
-      <tr><td>${esc(t('cum'))}</td>${cum.map(v => `<td>${num(nf(v * 100, 0))}</td>`).join('')}<td></td></tr></tfoot></table></div>
+    <tfoot><tr><td>${esc(t('avg'))}</td>${avg.map((v, h) => cell(avg, h)).join('')}<td class="lh-tot">${num(nf(avgTot))}</td></tr></tfoot></table></div>
   </div>`;
   root.querySelectorAll('[data-lh-g]').forEach(b => b.addEventListener('click', () => { st.g = b.dataset.lhG; render({ ds, to, lang, el }); }));
-  root.querySelectorAll('[data-lh-m]').forEach(b => b.addEventListener('click', () => { st.m = b.dataset.lhM; render({ ds, to, lang, el }); }));
 }
 window.AwonHours = { render };
 })();
