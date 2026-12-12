@@ -95,9 +95,9 @@ async function odooPart(to) {
         a.p += g.__count; a.kg += g.total_weight || 0; if (g.delivery_employee_id) a.dr.add(g.delivery_employee_id[0]); m.set(k, a); }
       return [...m.entries()].map(([k, a]) => [...k.split('|'), a.p, a.dr.size, r2(a.kg)]); })
     .catch(e => { console.error('drivers', e.message); return null; });
-  // Lead arrival by hour (Riyadh) for the last 21 days: Marketing > Cohorts "time of day".
+  // Lead arrival by hour (Riyadh) for the last 28 days (4 of each weekday): Marketing > Cohorts "time of day".
   // search_read keeps the payload small (two fields per lead); grouped below with the same source groups as the rest.
-  const hFrom = (() => { const d = new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 20); return d.toISOString().slice(0, 10); })();
+  const hFrom = (() => { const d = new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 28); return d.toISOString().slice(0, 10); })();
   const hoursRawP = odoo.call('crm.lead', 'search_read', [[...odoo.SCOPE, ...odoo.ksaRange('create_date', hFrom, to)]], { fields: ['create_date', 'source_id'] })
     .catch(e => { console.error('lead hours', e.message); return null; });
   const [res, won] = await Promise.all([
