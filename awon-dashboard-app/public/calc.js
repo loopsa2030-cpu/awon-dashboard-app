@@ -205,9 +205,18 @@
       for (const [d, city, n] of ds.odoo.open) if (d >= from && d <= oTo) (oOpen[city] || (oOpen[city] = [0, 0]))[0] += n;
     }
     total.open = Object.values(oOpen).reduce((x, v) => x + Math.max(0, v[0] - v[1]), 0);
+    // Lost leads created in the period, per city: total, duplicates (reason 36) and the reason split for the tooltip
+    const oLost = {};
+    if (ds.odoo.lost) for (const [d, city, rid, rname, n] of ds.odoo.lost) if (d >= from && d <= to) {
+      const o = oLost[city] || (oLost[city] = { n: 0, dup: 0, why: {} });
+      o.n += n; if (rid === 36) o.dup += n; o.why[rname || '-'] = (o.why[rname || '-'] || 0) + n;
+    }
+    total.lost = ds.odoo.lost ? Object.values(oLost).reduce((x, o) => x + o.n, 0) : null;
+    total.lostDup = ds.odoo.lost ? Object.values(oLost).reduce((x, o) => x + o.dup, 0) : null;
+    total.lostWhy = {}; Object.values(oLost).forEach(o => Object.entries(o.why).forEach(([k, v]) => { total.lostWhy[k] = (total.lostWhy[k] || 0) + v; }));
     const cityList = Object.values(cities)
       .filter(c => c.spend || c.spendT || c.leads || c.weight)
-      .map(c => { const o = finish({ ...c }); o.label = LABELS[c.city] || { en: c.city, ar: c.city }; o.open = oOpen[c.city] ? Math.max(0, oOpen[c.city][0] - oOpen[c.city][1]) : null; delete o.g; return o; })
+      .map(c => { const o = finish({ ...c }); o.label = LABELS[c.city] || { en: c.city, ar: c.city }; o.open = oOpen[c.city] ? Math.max(0, oOpen[c.city][0] - oOpen[c.city][1]) : null; o.lost = ds.odoo.lost ? (oLost[c.city] ? oLost[c.city].n : 0) : null; o.lostDup = oLost[c.city] ? oLost[c.city].dup : 0; o.lostWhy = oLost[c.city] ? oLost[c.city].why : {}; delete o.g; return o; })
       .sort((a, b) => b.spend - a.spend);
 
     let adsTotal = 0;

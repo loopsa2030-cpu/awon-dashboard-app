@@ -100,6 +100,16 @@ async function odooPart(to) {
   const hFrom = (() => { const d = new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 28); return d.toISOString().slice(0, 10); })();
   const hoursRawP = odoo.call('crm.lead', 'search_read', [[...odoo.SCOPE, ...odoo.ksaRange('create_date', hFrom, to)]], { fields: ['create_date', 'source_id'] })
     .catch(e => { console.error('lead hours', e.message); return null; });
+  // Lost leads: created in the period (same day/city basis as Leads), now closed as lost in Odoo (archived).
+  // Kept per lost reason so the table can show duplicates apart from real losses.
+  const lostP = odoo.readGroup('crm.lead', [...odoo.SCOPE, ['active', '=', false], ...odoo.ksaRange('create_date', FIRST_MONTH + '-01', to)],
+    ['__count'], ['create_date:day', 'state_id', 'lost_reason_id'])
+    .then(gs => gs.map(g => {
+      const utc = g.__range && g.__range['create_date:day'] && g.__range['create_date:day'].from; if (!utc) return null;
+      const d = new Date(new Date(utc.replace(' ', 'T') + 'Z').getTime() + 3 * 3600e3).toISOString().slice(0, 10);
+      return [d, cityKey(stateName(g.state_id)) || 'unknown', g.lost_reason_id ? g.lost_reason_id[0] : 0, g.lost_reason_id ? g.lost_reason_id[1] : '', g.__count];
+    }).filter(Boolean))
+    .catch(e => { console.error('lost leads', e.message); return null; });
   const [res, won] = await Promise.all([
     odoo.readGroup('crm.lead', [...odoo.SCOPE, ...odoo.ksaRange('create_date', FIRST_MONTH + '-01', to)],
       ['total_weight:sum'], ['create_date:day', 'state_id', 'source_id', 'stage_id']),
@@ -148,7 +158,7 @@ async function odooPart(to) {
   try { hist = await withTimeout(history.load(), 120000, 'Customer history sheet'); }
   catch (e) { histNote = 'Customer history sheet: ' + e.message; }
   if (!hist || !hist.size) {
-    return { rows: [...agg.values()], open: await openP, drivers: await driversP, hours, donors: { base: FIRST_MONTH + '-01', rows: [], historyPhones: 0, unavailable: true, note: histNote || 'Customer history sheet is empty' },
+    return { rows: [...agg.values()], open: await openP, lost: await lostP, drivers: await driversP, hours, donors: { base: FIRST_MONTH + '-01', rows: [], historyPhones: 0, unavailable: true, note: histNote || 'Customer history sheet is empty' },
       meta: { mode: 'live', favourites: fav.used, unassigned: [...unassignedCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(x => x[0]) } };
   }
   const base = Date.parse(FIRST_MONTH + '-01T00:00:00Z');
@@ -179,6 +189,7 @@ async function odooPart(to) {
   } catch (e) { console.error('donors check failed', e.message); }
   return {
     open: await openP,
+    lost: await lostP,
     drivers: await driversP,
     hours,
     rows: [...agg.values()],
@@ -290,7 +301,7 @@ async function build() {
   ]);
   const out = {
     generatedAt: new Date().toISOString(), firstMonth: FIRST_MONTH,
-    months: sh.months, odoo: { rows: od.rows, open: od.open || (cached && cached.data.odoo && cached.data.odoo.open) || null, drivers: od.drivers || (cached && cached.data.odoo && cached.data.odoo.drivers) || null, hours: od.hours || (cached && cached.data.odoo && cached.data.odoo.hours) || null }, donors: donorsOrPrevious(od.donors), ads: { platforms: ad.platforms, camps: ad.camps || {}, cdet: ad.cdet || {}, adet: ad.adet || {}, tot: ad.tot || {}, rules: ad.rules || null, ga: ad.ga || [], fetchedAt: ad.fetchedAt || null, source: ad.source || null, errors: (ad.meta && ad.meta.errors) || [] },
+    months: sh.months, odoo: { rows: od.rows, open: od.open || (cached && cached.data.odoo && cached.data.odoo.open) || null, lost: od.lost || (cached && cached.data.odoo && cached.data.odoo.lost) || null, drivers: od.drivers || (cached && cached.data.odoo && cached.data.odoo.drivers) || null, hours: od.hours || (cached && cached.data.odoo && cached.data.odoo.hours) || null }, donors: donorsOrPrevious(od.donors), ads: { platforms: ad.platforms, camps: ad.camps || {}, cdet: ad.cdet || {}, adet: ad.adet || {}, tot: ad.tot || {}, rules: ad.rules || null, ga: ad.ga || [], fetchedAt: ad.fetchedAt || null, source: ad.source || null, errors: (ad.meta && ad.meta.errors) || [] },
     waReport: { rows: wa.rows }, kpi: kp, ops: op, web: wb,
     sources: { sheets: sh.meta, odoo: od.meta, ads: { mode: ad.meta.mode, errors: ad.meta.errors }, waReport: wa.meta },
     notes: [...sh.notes, ...notes],
