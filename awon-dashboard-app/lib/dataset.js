@@ -100,14 +100,14 @@ async function odooPart(to) {
   const hFrom = (() => { const d = new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 28); return d.toISOString().slice(0, 10); })();
   const hoursRawP = odoo.call('crm.lead', 'search_read', [[...odoo.SCOPE, ...odoo.ksaRange('create_date', hFrom, to)]], { fields: ['create_date', 'source_id'] })
     .catch(e => { console.error('lead hours', e.message); return null; });
-  // Lost leads: Awon-tagged leads created in the period (same day/city basis as Leads), now closed as lost in Odoo (archived).
-  // Kept per lost reason so the table can show duplicates apart from real losses.
-  const lostP = odoo.readGroup('crm.lead', [...odoo.SCOPE, ['tags', '=', 'Awon'], ['active', '=', false], ...odoo.ksaRange('create_date', FIRST_MONTH + '-01', to)],
-    ['__count'], ['create_date:day', 'state_id', 'lost_reason_id'])
+  // Lost leads = orders cancelled with the reason "تبرع بها" (crm.reason 14, plus its typo "تب" 71): the donor gave the
+  // clothes to someone else. Awon-tagged leads created in the period (same day/city basis as Leads), archived ones included.
+  const lostP = odoo.readGroup('crm.lead', [...odoo.SCOPE, ['tags', '=', 'Awon'], ['reason_id', 'in', [14, 71]], ['active', 'in', [true, false]], ...odoo.ksaRange('create_date', FIRST_MONTH + '-01', to)],
+    ['__count'], ['create_date:day', 'state_id'], { context: { active_test: false } })
     .then(gs => gs.map(g => {
       const utc = g.__range && g.__range['create_date:day'] && g.__range['create_date:day'].from; if (!utc) return null;
       const d = new Date(new Date(utc.replace(' ', 'T') + 'Z').getTime() + 3 * 3600e3).toISOString().slice(0, 10);
-      return [d, cityKey(stateName(g.state_id)) || 'unknown', g.lost_reason_id ? g.lost_reason_id[0] : 0, g.lost_reason_id ? g.lost_reason_id[1] : '', g.__count];
+      return [d, cityKey(stateName(g.state_id)) || 'unknown', g.__count];
     }).filter(Boolean))
     .catch(e => { console.error('lost leads', e.message); return null; });
   const [res, won] = await Promise.all([

@@ -26,7 +26,7 @@ const T = {
     cities: 'Cities', trend: 'Daily trend', orders: 'Orders', pickups: 'Pickups', kg: 'Weight (kg)',
     allCities: 'All cities', otherCities: 'Other cities', low: 'Low', high: 'High', topLoc: 'Top districts',
     spend: 'Spend', leads: 'Leads', cpl: 'Cost per lead', cac: 'Cost per pickup', weight: 'Weight collected',
-    pickupRate: 'Pickup rate', kgPerPickup: 'kg per pickup', openOrders: 'Open orders', lostLeads: 'Lost leads', lostDup: 'duplicates', lostOf: 'of all leads', cpk: 'Cost per kg',
+    pickupRate: 'Pickup rate', kgPerPickup: 'kg per pickup', openOrders: 'Open orders', lostLeads: 'Lost (gave elsewhere)', lostOf: 'of leads', cpk: 'Cost per kg',
     target: 'target', of: 'of', ahead: 'better than target', behind: 'worse than target', onTrack: 'on target',
     paid: 'Paid ads', organic: 'Organic & branding', wa: 'WhatsApp & CRM',
     cpkLine: (a, t, p) => `Target to date is <b>${t}</b>. That is ${p}.`,
@@ -86,7 +86,7 @@ const T = {
     cities: 'المدن', trend: 'الاتجاه اليومي', orders: 'الطلبات', pickups: 'الاستلامات', kg: 'الوزن (كغ)',
     allCities: 'كل المدن', otherCities: 'مدن أخرى', low: 'منخفض', high: 'مرتفع', topLoc: 'أعلى الأحياء',
     spend: 'الإنفاق', leads: 'العملاء المحتملون', cpl: 'تكلفة العميل', cac: 'تكلفة الاستلام', weight: 'الوزن المجمّع',
-    pickupRate: 'نسبة الاستلام', kgPerPickup: 'كغ لكل استلام', openOrders: 'الطلبات المفتوحة', lostLeads: 'الليدز المفقودة', lostDup: 'مكرر', lostOf: 'من كل الليدز', cpk: 'تكلفة الكيلو',
+    pickupRate: 'نسبة الاستلام', kgPerPickup: 'كغ لكل استلام', openOrders: 'الطلبات المفتوحة', lostLeads: 'مفقودة (تبرع بها)', lostOf: 'من الليدز', cpk: 'تكلفة الكيلو',
     target: 'المستهدف', of: 'من', ahead: 'أفضل من المستهدف', behind: 'أسوأ من المستهدف', onTrack: 'ضمن المستهدف',
     paid: 'الإعلانات المدفوعة', organic: 'العضوي والعلامة', wa: 'واتساب وإعادة التفعيل',
     cpkLine: (a, t, p) => `المستهدف حتى الآن <b>${t}</b>، أي ${p}.`,
@@ -409,10 +409,8 @@ function renderPerf() {
   // kg achievement vs the prorated kg target, per city
   const ach = (a, tg) => { if (!tg) return '<td></td>'; const r = a / tg, st = status(a, tg, 'volume');
     return `<td class="ach"><div class="achrow"><span class="minibar"><i class="${st}" style="width:${Math.min(100, r * 100)}%"></i></span><b class="num ${st}">${fmtN(r * 100, 0)}%</b></div></td>`; };
-  // lost leads: count, duplicates and share of all leads created; the reason split shows on hover
-  const lostTd = (x, leads) => { if (x.lost == null) return '<td></td>';
-    const why = Object.entries(x.lostWhy || {}).sort((p, q) => q[1] - p[1]).map(([k, v]) => `${k}: ${fmtN(v)}`).join('\n');
-    return `<td title="${esc(why)}">${num(fmtN(x.lost))}<span class="sub">${num(fmtN(x.lostDup))} ${esc(t('lostDup'))}</span><span class="sub">${num(fmtP(x.lost / ((leads || 0) + x.lost || 1)))} ${esc(t('lostOf'))}</span></td>`; };
+  // lost leads: cancelled because the donor gave the clothes elsewhere ("تبرع بها"), with the share of the city's leads
+  const lostTd = (x, leads) => x.lost == null ? '<td></td>' : `<td>${num(fmtN(x.lost))}<span class="sub">${num(fmtP(leads ? x.lost / leads : null))} ${esc(t('lostOf'))}</span></td>`;
   $('#cityTbl').innerHTML = `<thead><tr><th>${t('city')}</th><th>${t('spend')}</th><th>${t('leads')}</th><th>${t('lostLeads')}</th><th>${t('pickups')}</th><th>${t('pickupRate')}</th><th>kg</th><th>${t('kgAch')}</th><th>${t('kgPerPickup')}</th><th>${t('openOrders')}</th><th>${t('cpk')}</th></tr></thead><tbody>` +
     perf.cities.map(c => { const q = perfC && perfC.cities.find(x => x.city === c.city) || {};
       return `<tr><td>${esc(c.label[lang])}</td>
@@ -428,7 +426,7 @@ function renderPerf() {
     `<tfoot><tr><td>${esc(t18('total'))}</td>
       <td>${num(fmtUSD(T0.spend))}<span class="sub">${esc(t('target'))} ${num(fmtUSD(T0.spendT))}</span>${dchg(T0.spend, pc(p => p.totals.spend), 'neutral')}</td>
       <td>${num(fmtN(T0.leads))}<span class="sub">${num(fmtN(T0.leadsT))}</span>${dchg(T0.leads, pc(p => p.totals.leads), 'volume')}</td>
-      ${lostTd({ lost: T0.lost, lostDup: T0.lostDup, lostWhy: T0.lostWhy }, T0.leads)}
+      ${lostTd(T0, T0.leads)}
       <td>${num(fmtN(T0.pickups))}<span class="sub">${num(fmtN(T0.pickupsT))}</span>${dchg(T0.pickups, pc(p => p.totals.pickups), 'volume')}</td>
       <td class="cpk-cell ${status(T0.pickupRate, T0.pickupRateT, 'volume')}">${num(fmtP(T0.pickupRate))}<span class="sub">${num(fmtP(T0.pickupRateT))}</span>${dchg(T0.pickupRate, pc(p => p.totals.pickupRate), 'volume')}</td>
       <td>${num(fmtN(T0.weight))}<span class="sub">${num(fmtN(T0.weightT))}</span>${dchg(T0.weight, pc(p => p.totals.weight), 'volume')}</td>${ach(T0.weight, T0.weightT)}
