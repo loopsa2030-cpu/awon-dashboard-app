@@ -41,15 +41,17 @@ async function leadsFor(date) {
   const groupOf = makeGroupOf(fav);
   const favFirst = src => { const id = src ? src[0] : null; return id && fav.map[id] ? fav.map[id] : odoo.classify(src ? src[1] : '').group; };
   const res = await odoo.readGroup('crm.lead', [...odoo.SCOPE, ...odoo.ksaRange('create_date', date, date)], ['total_weight:sum'], ['state_id', 'source_id']);
-  const leads = {}, leadsFav = {}, outside = {};
+  const leads = {}, leadsFav = {}, outside = {}, bySource = {};   // bySource: group -> "source name (id)" -> count (all cities)
   const add = (o, c, g, n) => { o[c] = o[c] || { paid: 0, organic: 0, wa: 0 }; o[c][g] = (o[c][g] || 0) + n; };
   for (const g of res) {
     const c = cityKey(stateName(g.state_id)) || 'unknown';
+    const grp = groupOf(g.source_id).group || 'organic', sk = g.source_id ? `${g.source_id[1]} (${g.source_id[0]})` : '(no source)';
+    bySource[grp] = bySource[grp] || {}; bySource[grp][sk] = (bySource[grp][sk] || 0) + g.__count;
     if (!SHEET_CITIES[c]) { outside[c] = (outside[c] || 0) + g.__count; continue; }
     add(leads, c, groupOf(g.source_id).group || 'organic', g.__count);
     add(leadsFav, c, favFirst(g.source_id) || 'organic', g.__count);
   }
-  return { leads, leadsFav, outside };
+  return { leads, leadsFav, outside, bySource };
 }
 
 // ---------- spend (Windsor) ----------
@@ -173,7 +175,8 @@ async function fill(date, opts = {}) {
   }
   if (!opts.dry && updates.length) await google.sheet.batchUpdate(SHEET_ID, updates);
   return { date, tab: layout.tab, written: opts.dry ? 0 : updates.length, wouldWrite: updates.length, keptExisting: skipped,
-    targetsFrom: prev ? `previous day ${prev}` : fc ? 'forecast' : 'none', notes: S.notes, leadsOutsideSheetCities: L.outside, cities };
+    targetsFrom: prev ? `previous day ${prev}` : fc ? 'forecast' : 'none', notes: S.notes, leadsOutsideSheetCities: L.outside, cities,
+    ...(opts.sources ? { leadsBySource: Object.fromEntries(Object.entries(L.bySource).map(([g, m]) => [g, Object.fromEntries(Object.entries(m).sort((x, y) => y[1] - x[1]))])) } : {}) };
 }
 
 module.exports = { fill };

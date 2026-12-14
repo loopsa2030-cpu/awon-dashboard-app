@@ -1,6 +1,7 @@
 // Nightly fill of the Daily tab (see lib/dailyfill.js). Run by Vercel Cron at 00:15 KSA for the day before.
 // Auth: Vercel Cron sends "Authorization: Bearer <CRON_SECRET>"; manual runs can pass ?key=<CRON_SECRET>.
-// Manual options: ?date=YYYY-MM-DD (default yesterday KSA), ?from=&to= for a range, ?dry=1 (compare only), ?force=1 (overwrite).
+// Manual options: ?date=YYYY-MM-DD (default yesterday KSA), ?from=&to= for a range, ?dry=1 (compare only), ?force=1 (overwrite),
+// ?sources=1 (also list lead counts per Odoo source in each group).
 const { fill } = require('../lib/dailyfill');
 const { send, todayKSA } = require('../lib/http');
 
@@ -15,7 +16,7 @@ module.exports = async (req, res) => {
   const one = q.get('date');
   const from = iso.test(q.get('from') || '') ? q.get('from') : (iso.test(one || '') ? one : addDays(todayKSA(), -1));
   const to = iso.test(q.get('to') || '') ? q.get('to') : from;
-  const opts = { dry: q.get('dry') === '1', force: q.get('force') === '1' };
+  const opts = { dry: q.get('dry') === '1', force: q.get('force') === '1', sources: q.get('sources') === '1' };
   const out = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
     try { const r = await fill(d, opts); out.push(r); console.log('fill-daily ' + JSON.stringify({ date: d, dry: opts.dry, written: r.written, kept: r.keptExisting.length, targets: r.targetsFrom, notes: r.notes, outside: r.leadsOutsideSheetCities }));
