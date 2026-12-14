@@ -57,7 +57,8 @@ async function spendFor(date) {
   const paid = {}, native = {}, brand = {}, notes = [];
   const add = (o, c, v) => { o[c] = (o[c] || 0) + v; };
   let splitBrand = 0;
-  for (const [name, p] of Object.entries(PLATFORMS)) {
+  // The four platforms run in parallel (each one's own queries stay in order)
+  await Promise.all(Object.entries(PLATFORMS).map(async ([name, p]) => {
     const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', p.objective, 'spend', p.leads], date, date);
     const cityless = [];
     for (const r of rows) {
@@ -68,7 +69,7 @@ async function spendFor(date) {
       if (c) { if (lg) { add(paid, c, sp); add(native, c, ld); } else add(brand, c, sp); }
       else cityless.push({ campaign: String(r.campaign || ''), lg, sp });
     }
-    if (!cityless.some(x => x.sp)) continue;
+    if (!cityless.some(x => x.sp)) return;
     // Campaigns without a city: use the ad group / ad set / ad squad names
     const sets = await windsor.query(p.connector, p.account, ['date', 'campaign', p.adset, 'spend', p.leads], date, date);
     for (const cl of cityless) {
@@ -97,7 +98,7 @@ async function spendFor(date) {
       }
       if (left > 0.01) splitBrand += left;
     }
-  }
+  }));
   if (splitBrand) for (const c of SPLIT_CITIES) add(brand, c, splitBrand / SPLIT_CITIES.length);
   return { paid, native, brand, notes };
 }

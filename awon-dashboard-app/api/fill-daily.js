@@ -18,7 +18,11 @@ module.exports = async (req, res) => {
   const opts = { dry: q.get('dry') === '1', force: q.get('force') === '1' };
   const out = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    try { const r = await fill(d, opts); out.push(r); console.log('fill-daily ' + JSON.stringify({ date: d, dry: opts.dry, written: r.written, kept: r.keptExisting.length, notes: r.notes })); }
+    try { const r = await fill(d, opts); out.push(r); console.log('fill-daily ' + JSON.stringify({ date: d, dry: opts.dry, written: r.written, kept: r.keptExisting.length, targets: r.targetsFrom, notes: r.notes, outside: r.leadsOutsideSheetCities }));
+      // Compact new-vs-sheet line per city (counts and money only): paid/org/wa leads, F, H, L, and the favourites-first leads
+      const k = ['paidLeads', 'orgLeads', 'waLeads', 'paidSpend', 'cplNative', 'brand'];
+      console.log('fill-daily cmp ' + d + ' ' + JSON.stringify(Object.fromEntries(Object.entries(r.cities).map(([c, x]) =>
+        [c, [k.map(f => x.new[f]), k.map(f => x.now[f]), x.leadsFavFirst && [x.leadsFavFirst.paid, x.leadsFavFirst.organic, x.leadsFavFirst.wa]]])))); }
     catch (e) { console.error('fill-daily failed ' + d + ': ' + e.message); out.push({ date: d, error: e.message }); }
   }
   send(res, out.some(r => r.error) ? 500 : 200, { results: out }, 0);
