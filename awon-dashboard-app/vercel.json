@@ -23,6 +23,9 @@
     },
     "api/fill-daily.js": {
       "maxDuration": 300
+    },
+    "api/mcp/[token].js": {
+      "maxDuration": 60
     }
   },
   "headers": [
