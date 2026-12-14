@@ -22,7 +22,7 @@ module.exports = async (req, res) => {
       // Compact new-vs-sheet line per city (counts and money only): paid/org/wa leads, F, H, L, and the favourites-first leads
       const k = ['paidLeads', 'orgLeads', 'waLeads', 'paidSpend', 'cplNative', 'brand'];
       console.log('fill-daily cmp ' + d + ' ' + JSON.stringify(Object.fromEntries(Object.entries(r.cities).map(([c, x]) =>
-        [c, [k.map(f => x.new[f]), k.map(f => x.now[f]), x.leadsFavFirst && [x.leadsFavFirst.paid, x.leadsFavFirst.organic, x.leadsFavFirst.wa]]])))); }
+        [c, x.quiet ? 'quiet' : [k.map(f => x.new[f]), k.map(f => x.now[f]), x.leadsFavFirst && [x.leadsFavFirst.paid, x.leadsFavFirst.organic, x.leadsFavFirst.wa]]])))); }
     catch (e) { console.error('fill-daily failed ' + d + ': ' + e.message); out.push({ date: d, error: e.message }); }
   }
   send(res, out.some(r => r.error) ? 500 : 200, { results: out }, 0);

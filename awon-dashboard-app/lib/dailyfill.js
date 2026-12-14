@@ -96,7 +96,7 @@ async function spendFor(date) {
         }
         left -= used;
       }
-      if (left > 0.01) splitBrand += left;
+      if (left > 0.01) { splitBrand += left; notes.push(`${name} "${cl.campaign}": $${r2(left)} branding split equally (ad sets seen: ${sets.filter(x => String(x.campaign || '') === cl.campaign).length})`); }
     }
   }));
   if (splitBrand) for (const c of SPLIT_CITIES) add(brand, c, splitBrand / SPLIT_CITIES.length);
@@ -151,6 +151,9 @@ async function fill(date, opts = {}) {
   const fc = prev ? null : await forecastTargets(date).catch(() => null);
   const updates = [], cities = {}, skipped = [];
   for (const [c, cell] of Object.entries(block)) {
+    // A city with no leads and no spend that day (e.g. Qassim) is left as the team keeps it
+    const quiet = !(L.leads[c] && (L.leads[c].paid || L.leads[c].organic || L.leads[c].wa)) && !S.paid[c] && !S.brand[c];
+    if (quiet) { cities[SHEET_CITIES[c]] = { new: null, now: null, leadsFavFirst: null, quiet: true }; continue; }
     const t = prev ? layout.days[prev][c] || {} : (fc && fc[c]) || {};
     const ld = L.leads[c] || { paid: 0, organic: 0, wa: 0 };
     const paid = r2(S.paid[c] || 0), nat = S.native[c] || 0;
