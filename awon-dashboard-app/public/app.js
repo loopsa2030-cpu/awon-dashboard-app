@@ -239,7 +239,8 @@ async function fetchDataset(force) {
   updating = true;
   if (!dataset) document.body.classList.add('loading');
   renderFresh();
-  try { dataset = await getJSON('/api/dataset' + (force ? '?t=' + Date.now() : '')); dataErr = null; saveCachedDataset(dataset); }
+  // ?day= changes every KSA day, so the first load of a new day skips Vercel's cached copy from the night before
+  try { dataset = await getJSON('/api/dataset?day=' + todayKSA() + (force ? '&t=' + Date.now() : '')); dataErr = null; saveCachedDataset(dataset); }
   catch (e) { dataErr = dataset ? null : e.message; }
   updating = false;
   document.body.classList.remove('loading');

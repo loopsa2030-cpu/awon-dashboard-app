@@ -316,4 +316,13 @@ async function get({ waitUntil } = {}) {
   return p;
 }
 
-module.exports = { get };
+// Rebuild now and wait for it, including the Blob snapshot. Used right after the nightly Daily-sheet fill, so the
+// first dashboard load the next morning (a new server instance, starting from the snapshot) already has yesterday.
+async function refresh() {
+  const saves = [];
+  const d = await startBuild(p => saves.push(p));
+  await Promise.all(saves);
+  return { generatedAt: d.generatedAt, snapshotSaved: saves.length > 0 };
+}
+
+module.exports = { get, refresh };
