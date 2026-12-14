@@ -59,7 +59,7 @@ async function spendFor(date) {
   let splitBrand = 0;
   // The four platforms run in parallel (each one's own queries stay in order)
   await Promise.all(Object.entries(PLATFORMS).map(async ([name, p]) => {
-    const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', p.objective, 'spend', p.leads], date, date);
+    const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.objective, 'spend', p.leads], date, date);
     const cityless = [];
     for (const r of rows) {
       const sp = (Number(r.spend) || 0) * FX, ld = Number(r[p.leads]) || 0;
@@ -67,16 +67,18 @@ async function spendFor(date) {
       const lg = windsor.isLeadgen(name, r[p.objective], r.campaign);
       const c = cityFromText(r.campaign);
       if (c) { if (lg) { add(paid, c, sp); add(native, c, ld); } else add(brand, c, sp); }
-      else cityless.push({ campaign: String(r.campaign || ''), lg, sp });
+      else cityless.push({ campaign: String(r.campaign || ''), id: String(r.campaign_id || ''), lg, sp });
     }
     if (!cityless.some(x => x.sp)) return;
     // Campaigns without a city: use the ad group / ad set / ad squad names
-    const sets = await windsor.query(p.connector, p.account, ['date', 'campaign', p.adset, 'spend', p.leads], date, date);
+    const sets = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.adset, 'spend', p.leads], date, date);
+    // Match by campaign ID: Windsor can report a renamed campaign under its old name in one report and the new one in another
+    const same = (x, cl) => (cl.id && x.campaign_id ? String(x.campaign_id) === cl.id : String(x.campaign || '') === cl.campaign);
     for (const cl of cityless) {
       if (!cl.sp) continue;
       let left = cl.sp;
       for (const s of sets) {
-        if (String(s.campaign || '') !== cl.campaign) continue;
+        if (!same(s, cl)) continue;
         const sp = (Number(s.spend) || 0) * FX, ld = Number(s[p.leads]) || 0, c = cityFromText(s[p.adset]);
         if (!c || (!sp && !ld)) continue;
         if (cl.lg) { add(paid, c, sp); add(native, c, ld); } else add(brand, c, sp);
@@ -86,17 +88,17 @@ async function spendFor(date) {
       if (cl.lg) { notes.push(`${name} "${cl.campaign}": $${r2(left)} lead-gen spend with no city, left out of paid spend`); continue; }
       if (name === 'meta' && /profile.?visits/i.test(cl.campaign) && p.region) {
         // Meta Profile Visits: by Meta region; Makkah region goes to Jeddah
-        const reg = await windsor.query(p.connector, p.account, ['date', 'campaign', p.region, 'spend'], date, date);
+        const reg = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.region, 'spend'], date, date);
         let used = 0;
         for (const g of reg) {
-          if (String(g.campaign || '') !== cl.campaign) continue;
+          if (!same(g, cl)) continue;
           let c = cityFromText(g[p.region]); if (c === 'mecca') c = 'jeddah';
           const sp = (Number(g.spend) || 0) * FX;
           if (c && SPLIT_CITIES.includes(c) && sp) { add(brand, c, sp); used += sp; }
         }
         left -= used;
       }
-      if (left > 0.01) { splitBrand += left; notes.push(`${name} "${cl.campaign}": $${r2(left)} branding split equally (ad sets seen: ${sets.filter(x => String(x.campaign || '') === cl.campaign).length})`); }
+      if (left > 0.01) { splitBrand += left; notes.push(`${name} "${cl.campaign}": $${r2(left)} branding split equally (ad sets seen: ${sets.filter(x => same(x, cl)).length})`); }
     }
   }));
   if (splitBrand) for (const c of SPLIT_CITIES) add(brand, c, splitBrand / SPLIT_CITIES.length);
