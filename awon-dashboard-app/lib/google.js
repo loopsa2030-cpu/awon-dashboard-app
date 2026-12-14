@@ -79,4 +79,27 @@ const values = {
   get: (id, range) => sheetsCall(id, `/values/${rng(range)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`).then(d => d.values || []),
 };
 
-module.exports = { workbook, configured, request, values, MTD_FILE_ID, FORECAST_FILE_ID, WA_FILE_ID };
+// Write access, used only by the nightly Daily-sheet fill (api/fill-daily). Separate client so everything else stays read-only.
+// The service account needs Editor access on the MTD sheet.
+let writeClient;
+async function writer() {
+  if (writeClient) return writeClient;
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON.trim();
+  const creds = JSON.parse(raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8'));
+  writeClient = await new GoogleAuth({ credentials: creds, scopes: ['https://www.googleapis.com/auth/spreadsheets'] }).getClient();
+  return writeClient;
+}
+async function sheetsWrite(id, path, method, data) {
+  const c = await writer();
+  try { const res = await c.request({ url: SHEETS + id + path, method, data }); return res.data; }
+  catch (e) { const m = e.response && e.response.data && e.response.data.error && e.response.data.error.message; throw new Error('Google Sheets: ' + (m || e.message)); }
+}
+const sheet = {
+  titles: id => sheetsCall(id, '?fields=sheets.properties.title').then(d => (d.sheets || []).map(s => s.properties.title)),
+  // FORMATTED_VALUE keeps dates as the team typed them (d/m/yyyy); UNFORMATTED gives numbers
+  get: (id, range, render = 'UNFORMATTED_VALUE') => sheetsCall(id, `/values/${rng(range)}?valueRenderOption=${render}`).then(d => d.values || []),
+  // data: [{ range: "'Tab'!F13", values: [[123.45]] }, ...]
+  batchUpdate: (id, data) => sheetsWrite(id, '/values:batchUpdate', 'POST', { valueInputOption: 'RAW', data }),
+};
+
+module.exports = { workbook, configured, request, values, sheet, MTD_FILE_ID, FORECAST_FILE_ID, WA_FILE_ID };

@@ -20,6 +20,9 @@
     },
     "api/ops.js": {
       "maxDuration": 30
+    },
+    "api/fill-daily.js": {
+      "maxDuration": 300
     }
   },
   "headers": [
@@ -31,6 +34,12 @@
           "value": "public, max-age=86400"
         }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/fill-daily",
+      "schedule": "15 21 * * *"
     }
   ]
 }

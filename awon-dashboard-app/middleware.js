@@ -2,7 +2,8 @@
 // Set DASHBOARD_PASSWORD (and optionally DASHBOARD_USER, default "awon") in Vercel env vars.
 import { next } from '@vercel/functions';
 
-export const config = { matcher: '/((?!favicon|_vercel).*)' };
+// api/fill-daily is left out: it checks its own CRON_SECRET (Vercel Cron cannot send the dashboard password).
+export const config = { matcher: '/((?!favicon|_vercel|api/fill-daily).*)' };
 
 export default function middleware(request) {
   const url = new URL(request.url);

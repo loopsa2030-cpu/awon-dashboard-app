@@ -1,0 +1,173 @@
+// Nightly fill of the team's Daily tab ("Awon <Month> <Year> (Daily)" in the MTD sheet), one block per day, one row per city.
+// Replaces the scheduled Claude task that did this until 13 Dec 2026. Rules were rebuilt from what that task wrote
+// (backtested on 1-12 Dec 2026) and are written down in the project's handover notes.
+//
+// Columns written (everything else in the block is sheet formulas or typed by the team):
+//   C / I / N  daily lead targets (paid / organic / WA): copied from the previous day in the tab, or forecast / days in month
+//   D / J / O  leads achieved (paid / organic / WA): Odoo, active Awon leads created that day (KSA), by region and source group
+//   F          paid spend: lead-gen ad spend, by the city in the campaign name, else in the ad group / ad set / ad squad name
+//   H          native CPL: F / platform-reported leads for the same campaigns
+//   L          "organic spend": branding (non lead-gen) ad spend, same city rules; branding with no city is split equally
+//              over the 7 cities (Qassim excluded), except Meta "Profile Visits", which follows Meta's region breakdown
+// Never touched: Q (WA spend, typed by the team), AF (pickups, logistics) and anything already filled unless force is set.
+const odoo = require('./odoo');
+const google = require('./google');
+const windsor = require('./windsor');
+const { cityKey, cityFromText } = require('./cities');
+const { findTab, parseForecast } = require('./parse');
+const { favouriteGroups, makeGroupOf } = require('./leadgroups');
+
+const SHEET_ID = process.env.MTD_SHEET_ID || google.MTD_FILE_ID;
+const FX = Number(process.env.ADS_FX_TO_USD || 1);
+const SHEET_CITIES = { riyadh: 'Riyadh', jeddah: 'Jeddah', mecca: 'Mecca', taif: 'Taif', madina: 'Medinah', sharqia: 'Sharqia', asir: 'Asir', qassim: 'Qassim' };
+const SPLIT_CITIES = ['riyadh', 'jeddah', 'mecca', 'taif', 'madina', 'sharqia', 'asir'];   // equal split of city-less branding
+const COL = { paidTarget: 'C', paidLeads: 'D', paidSpend: 'F', cplNative: 'H', orgTarget: 'I', orgLeads: 'J', brand: 'L', waTarget: 'N', waLeads: 'O' };
+const r2 = v => Math.round(v * 100) / 100;
+const stateName = s => (s ? String(s[1]).replace(/\s*\(SA\)\s*$/, '') : '');
+
+// Awon ad accounts only (Sutra / Cash4Clothes accounts are separate and never read here)
+const PLATFORMS = {
+  google:   { connector: 'google_ads', account: process.env.WINDSOR_GOOGLE_ACCOUNT || '505-956-3249', objective: 'advertising_channel_type', leads: 'conversions', adset: 'ad_group_name' },
+  meta:     { connector: 'facebook', account: process.env.WINDSOR_META_ACCOUNT || '1219983855612087', objective: 'campaign_objective', leads: 'actions_offsite_conversion_fb_pixel_lead', adset: 'adset_name', region: 'region' },
+  snapchat: { connector: 'snapchat', account: process.env.WINDSOR_SNAP_ACCOUNT || 'd73ea452-c58a-44e5-aa37-29e3205fcebe', objective: 'objective', leads: 'conversion_sign_ups', adset: 'ad_squad_name', region: 'region' },
+  tiktok:   { connector: 'tiktok', account: process.env.WINDSOR_TIKTOK_ACCOUNT || '7282306257200005121', objective: 'objective_type', leads: 'conversions', adset: 'ad_group_name', region: 'province_name' },
+};
+
+// ---------- leads (Odoo) ----------
+// Two groupings are returned: `leads` uses the dashboard's rules (paid source IDs first, then the team's Odoo favourites);
+// `leadsFav` uses the Odoo favourites first. The fill writes `leads`; the dry run shows both so they can be compared.
+async function leadsFor(date) {
+  const fav = await favouriteGroups();
+  const groupOf = makeGroupOf(fav);
+  const favFirst = src => { const id = src ? src[0] : null; return id && fav.map[id] ? fav.map[id] : odoo.classify(src ? src[1] : '').group; };
+  const res = await odoo.readGroup('crm.lead', [...odoo.SCOPE, ...odoo.ksaRange('create_date', date, date)], ['total_weight:sum'], ['state_id', 'source_id']);
+  const leads = {}, leadsFav = {}, outside = {};
+  const add = (o, c, g, n) => { o[c] = o[c] || { paid: 0, organic: 0, wa: 0 }; o[c][g] = (o[c][g] || 0) + n; };
+  for (const g of res) {
+    const c = cityKey(stateName(g.state_id)) || 'unknown';
+    if (!SHEET_CITIES[c]) { outside[c] = (outside[c] || 0) + g.__count; continue; }
+    add(leads, c, groupOf(g.source_id).group || 'organic', g.__count);
+    add(leadsFav, c, favFirst(g.source_id) || 'organic', g.__count);
+  }
+  return { leads, leadsFav, outside };
+}
+
+// ---------- spend (Windsor) ----------
+async function spendFor(date) {
+  const paid = {}, native = {}, brand = {}, notes = [];
+  const add = (o, c, v) => { o[c] = (o[c] || 0) + v; };
+  let splitBrand = 0;
+  for (const [name, p] of Object.entries(PLATFORMS)) {
+    const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', p.objective, 'spend', p.leads], date, date);
+    const cityless = [];
+    for (const r of rows) {
+      const sp = (Number(r.spend) || 0) * FX, ld = Number(r[p.leads]) || 0;
+      if (!sp && !ld) continue;
+      const lg = windsor.isLeadgen(name, r[p.objective], r.campaign);
+      const c = cityFromText(r.campaign);
+      if (c) { if (lg) { add(paid, c, sp); add(native, c, ld); } else add(brand, c, sp); }
+      else cityless.push({ campaign: String(r.campaign || ''), lg, sp });
+    }
+    if (!cityless.some(x => x.sp)) continue;
+    // Campaigns without a city: use the ad group / ad set / ad squad names
+    const sets = await windsor.query(p.connector, p.account, ['date', 'campaign', p.adset, 'spend', p.leads], date, date);
+    for (const cl of cityless) {
+      if (!cl.sp) continue;
+      let left = cl.sp;
+      for (const s of sets) {
+        if (String(s.campaign || '') !== cl.campaign) continue;
+        const sp = (Number(s.spend) || 0) * FX, ld = Number(s[p.leads]) || 0, c = cityFromText(s[p.adset]);
+        if (!c || (!sp && !ld)) continue;
+        if (cl.lg) { add(paid, c, sp); add(native, c, ld); } else add(brand, c, sp);
+        left -= sp;
+      }
+      if (left < 0.01) continue;
+      if (cl.lg) { notes.push(`${name} "${cl.campaign}": $${r2(left)} lead-gen spend with no city, left out of paid spend`); continue; }
+      if (name === 'meta' && /profile.?visits/i.test(cl.campaign) && p.region) {
+        // Meta Profile Visits: by Meta region; Makkah region goes to Jeddah
+        const reg = await windsor.query(p.connector, p.account, ['date', 'campaign', p.region, 'spend'], date, date);
+        let used = 0;
+        for (const g of reg) {
+          if (String(g.campaign || '') !== cl.campaign) continue;
+          let c = cityFromText(g[p.region]); if (c === 'mecca') c = 'jeddah';
+          const sp = (Number(g.spend) || 0) * FX;
+          if (c && SPLIT_CITIES.includes(c) && sp) { add(brand, c, sp); used += sp; }
+        }
+        left -= used;
+      }
+      if (left > 0.01) splitBrand += left;
+    }
+  }
+  if (splitBrand) for (const c of SPLIT_CITIES) add(brand, c, splitBrand / SPLIT_CITIES.length);
+  return { paid, native, brand, notes };
+}
+
+// ---------- sheet ----------
+function parseDay(v) {
+  if (typeof v === 'number' && v > 40000) { const d = new Date(Date.UTC(1899, 11, 30) + v * 864e5); return d.toISOString().slice(0, 10); }
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v || '').trim());
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+}
+// Row numbers of each city's row for every dated block in the tab, plus the values already there.
+async function tabLayout(date) {
+  const [y, m] = date.split('-').map(Number);
+  const tab = findTab(await google.sheet.titles(SHEET_ID), { year: y, month: m, kind: 'daily' });
+  if (!tab) throw new Error(`No Daily tab for ${date.slice(0, 7)} in the MTD sheet`);
+  const grid = await google.sheet.get(SHEET_ID, `'${tab}'!A1:O400`);
+  const days = {};
+  let cur = null;
+  grid.forEach((row, i) => {
+    const d = parseDay(row[0]);
+    if (d) cur = d;
+    const city = cityKey(row[1]);
+    if (!cur || !city || !SHEET_CITIES[city]) return;
+    const at = L => row[L.charCodeAt(0) - 65];
+    days[cur] = days[cur] || {};
+    days[cur][city] = { row: i + 1, ...Object.fromEntries(Object.entries(COL).map(([k, L]) => [k, at(L)])) };
+  });
+  return { tab, days };
+}
+const empty = v => v === undefined || v === null || v === '';
+
+async function forecastTargets(date) {
+  const [y, m] = date.split('-').map(Number);
+  const wb = await google.workbook('forecast');
+  const tab = findTab(wb.sheetNames, { year: y, month: m, kind: 'forecast' });
+  if (!tab) return null;
+  const f = parseForecast(wb.read([tab])[tab]);
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return Object.fromEntries(f.cities.map(c => [c.city, { paidTarget: c.paid.leads / dim, orgTarget: c.organic.leads / dim, waTarget: c.wa.leads / dim }]));
+}
+
+// ---------- main ----------
+// opts: { dry: true } computes and compares without writing; { force: true } overwrites cells that are already filled.
+async function fill(date, opts = {}) {
+  const [layout, L, S] = await Promise.all([tabLayout(date), leadsFor(date), spendFor(date)]);
+  const block = layout.days[date];
+  if (!block) throw new Error(`No block for ${date} in "${layout.tab}"`);
+  // Targets: previous day in the same tab, else forecast / days in month
+  const prev = Object.keys(layout.days).filter(d => d < date && Object.values(layout.days[d]).some(x => !empty(x.paidTarget))).sort().pop();
+  const fc = prev ? null : await forecastTargets(date).catch(() => null);
+  const updates = [], cities = {}, skipped = [];
+  for (const [c, cell] of Object.entries(block)) {
+    const t = prev ? layout.days[prev][c] || {} : (fc && fc[c]) || {};
+    const ld = L.leads[c] || { paid: 0, organic: 0, wa: 0 };
+    const paid = r2(S.paid[c] || 0), nat = S.native[c] || 0;
+    const v = {
+      paidTarget: empty(t.paidTarget) ? null : t.paidTarget, orgTarget: empty(t.orgTarget) ? null : t.orgTarget, waTarget: empty(t.waTarget) ? null : t.waTarget,
+      paidLeads: ld.paid, orgLeads: ld.organic, waLeads: ld.wa,
+      paidSpend: paid || null, cplNative: paid && nat ? r2(paid / nat) : null, brand: r2(S.brand[c] || 0) || null,
+    };
+    cities[SHEET_CITIES[c]] = { new: v, now: Object.fromEntries(Object.keys(COL).map(k => [k, cell[k] ?? null])), leadsFavFirst: L.leadsFav[c] || null };
+    for (const [k, val] of Object.entries(v)) {
+      if (val === null) continue;
+      if (!empty(cell[k]) && !opts.force) { if (cell[k] !== val) skipped.push(`${SHEET_CITIES[c]} ${COL[k]}`); continue; }
+      updates.push({ range: `'${layout.tab}'!${COL[k]}${cell.row}`, values: [[val]] });
+    }
+  }
+  if (!opts.dry && updates.length) await google.sheet.batchUpdate(SHEET_ID, updates);
+  return { date, tab: layout.tab, written: opts.dry ? 0 : updates.length, wouldWrite: updates.length, keptExisting: skipped,
+    targetsFrom: prev ? `previous day ${prev}` : fc ? 'forecast' : 'none', notes: S.notes, leadsOutsideSheetCities: L.outside, cities };
+}
+
+module.exports = { fill };
