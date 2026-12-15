@@ -29,6 +29,9 @@
     },
     "api/mcp/c4c/[token].js": {
       "maxDuration": 60
+    },
+    "api/mcp/c4c-data.js": {
+      "maxDuration": 120
     }
   },
   "headers": [
@@ -46,6 +49,10 @@
     {
       "path": "/api/fill-daily",
       "schedule": "15 21 * * *"
+    },
+    {
+      "path": "/api/mcp/c4c-data",
+      "schedule": "5 21 * * *"
     }
   ]
 }

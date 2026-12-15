@@ -162,6 +162,12 @@ async function aggregate(args) {
   return { note: 'Date groupings (e.g. create_date:day) follow Odoo\'s own day boundaries; for exact Riyadh days use c4c_leads_by_day / c4c_pickups_by_day.', groups };
 }
 
+async function dashboardRefresh() {
+  const r = await require('./c4cdata').refresh();
+  const d = r.data, day = d.last_day, sum = (rows, i) => rows.filter(x => x[0] === day).reduce((a, x) => a + Number(x[i] || 0), 0);
+  return { ...r.summary, last_day_totals: { leads: sum(d.leads, 4), pickups: sum(d.pickups, 3), kg: Math.round(sum(d.pickups, 4) * 10) / 10, ad_spend_usd: Math.round(sum(d.ads, 3) * 100) / 100 } };
+}
+
 const range = { date: { type: 'string', description: 'Single day YYYY-MM-DD (Riyadh). Default today.' },
   date_from: { type: 'string', description: 'Start day YYYY-MM-DD (Riyadh)' }, date_to: { type: 'string', description: 'End day YYYY-MM-DD (Riyadh), inclusive' } };
 const RO = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -181,6 +187,9 @@ const TOOLS = [
   { name: 'c4c_aggregate', annotations: { title: 'Aggregate C4C CRM leads', ...RO },
     description: 'Odoo read_group on C4C crm.lead (C4C filter always applied; junk left out unless include_junk): groupby fields (e.g. ["state_id","source_id"], ["lost_reason_id"], ["stage_id"]), aggregates (e.g. ["total_weight:sum","revenue:sum"]), extra domain, optional Riyadh-day range on create_date or date_closed.',
     inputSchema: { type: 'object', required: ['groupby'], properties: { ...range, date_field: { type: 'string', enum: ['create_date', 'date_closed'] }, groupby: { type: 'array', items: { type: 'string' } }, aggregates: { type: 'array', items: { type: 'string' } }, domain: { type: 'array', items: {} }, include_junk: { type: 'boolean' }, limit: { type: 'integer' } } }, run: aggregate },
+  { name: 'c4c_dashboard_refresh', annotations: { title: 'Rebuild the C4C dashboard data', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    description: 'Rebuild the C4C dashboard\'s data now (Odoo + Windsor ads and GA4 + the C4C Dashboard Inputs sheet, all history up to yesterday in Riyadh time) and save it; the dashboard shows it on the next page load. Runs automatically every night at 00:05 Riyadh. Returns the log, any source that failed, and yesterday\'s leads, pickups, kg and ad spend.',
+    inputSchema: { type: 'object', properties: {} }, run: dashboardRefresh },
 ];
 
 module.exports = { TOOLS, channelOf, cityOf, dayWindow };
