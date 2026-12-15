@@ -26,6 +26,9 @@
     },
     "api/mcp/[token].js": {
       "maxDuration": 60
+    },
+    "api/mcp/c4c/[token].js": {
+      "maxDuration": 60
     }
   },
   "headers": [
