@@ -21,7 +21,7 @@ const GA4_START = '2026-12-05';   // the C4C site had no GA4 tag before
 const C4C = {
   meta: { connector: 'facebook', account: process.env.C4C_META_ACCOUNT || '1073124017046509', leads: 'actions_lead', clicks: 'clicks', cur: 'account_currency' },
   tiktok: { connector: 'tiktok', account: process.env.C4C_TIKTOK_ACCOUNT || '7285282600610955265', leads: 'conversions', clicks: 'clicks', cur: 'currency' },
-  snapchat: { connector: 'snapchat', account: process.env.C4C_SNAP_ACCOUNT || '008c359d-fb45-49a8-ac26-8695f028cedf', leads: 'conversion_sign_ups', clicks: 'swipes', cur: 'currency', campaignFilter: 'C4C' },
+  snapchat: { connector: 'snapchat', account: process.env.C4C_SNAP_ACCOUNT || '008c359d-fb45-49a8-ac26-8695f028cedf', leads: 'conversion_sign_ups', clicks: 'swipes', cur: 'currency' },
 };
 const GA4_ACCOUNT = process.env.C4C_GA4_ACCOUNT || '406305568';
 const INPUTS_TAB = 'C4C Dashboard Inputs';
@@ -78,13 +78,14 @@ async function odooRows(lastDay) {
 async function adsRows(plat, from, to, fx) {
   const a = C4C[plat];
   const fields = ['date', 'account_name', 'campaign', 'spend', 'impressions', a.clicks, a.leads, a.cur];
-  const filter = a.campaignFilter ? [['campaign', 'contains', a.campaignFilter]] : null;
+  const filter = [['campaign', 'contains', 'C4C']];
   const raw = await windsor.query(a.connector, a.account, fields, from, to, filter);
   const agg = new Map();
   for (const r of raw) {
     const d = String(r.date || '').slice(0, 10); if (d < from || d > to) continue;
-    const camp = String(r.campaign || ''), acct = String(r.account_name || '').toLowerCase();
-    if (!camp.toLowerCase().includes('c4c') && !acct.includes('c4c')) continue;
+    // Only campaigns named C4C: the C4C ad accounts ("Sutra - C4C", "Loop (Sutra - C4C)", "Sutra KSA") also hold Sutra / Awon campaigns.
+    const camp = String(r.campaign || '');
+    if (!camp.toLowerCase().includes('c4c')) continue;
     let spend = num(r.spend); if (String(r[a.cur] || 'USD').toUpperCase() === 'SAR') spend /= fx;
     const imp = num(r.impressions), clk = num(r[a.clicks]), conv = num(r[a.leads]);
     if (!(spend || imp || clk || conv)) continue;
@@ -264,7 +265,7 @@ async function build(opts = {}) {
   data.generated_at = now + '+03:00';
   data.last_day = lastDay;
   data.sources = { odoo: 'loopksa-odoo crm.lead, tag Cash4Clothes or C4C source; Won = pickup',
-    ads: "Windsor.ai: Meta 'Sutra - C4C', TikTok 'Loop (Sutra - C4C)', Snapchat C4C campaigns",
+    ads: "Windsor.ai: campaigns named C4C in Meta 'Sutra - C4C', TikTok 'Loop (Sutra - C4C)' and Snapchat 'Sutra KSA'",
     manual: "Google Sheet tab 'C4C Dashboard Inputs'", ga4: 'Windsor.ai GA4 property Cash4ClothesKSA (406305568)' };
   if (errors.length) data.notes = errors.map(e => 'Not refreshed: ' + e);
   return { data, log, errors };
