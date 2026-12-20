@@ -119,7 +119,7 @@ const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOS
 const dim = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
 const isFri = d => new Date(d + 'T00:00:00Z').getUTCDay() === 5;
 const workDays = (a, b) => { let n = 0; for (let d = a; d <= b; d = addD(d, 1)) if (!isFri(d)) n++; return n; };
-const fDate = d => d ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z')).replace('Sept', 'Sep') : t('dash');
+const fDate = d => d ? AwonDays.day(d, lang) : t('dash');
 const todayKSA = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
 
 // ---------------- computation ----------------

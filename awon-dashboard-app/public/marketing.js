@@ -331,7 +331,7 @@ function dataChecks(ds, C, from, to) {
       const fSpend = a && Math.abs((dp.spend || 0) - a.lg) > 1, fSplit = a && t0 != null && Math.abs(a.lg + a.br - t0) > 1, fCrm = Math.round(crmD) !== Math.round(crmO);
       if (fSpend) bad.spend++; if (fSplit) bad.split++; if (fCrm) bad.crm++;
       if (a) dayLg += a.lg;
-      rows.push(`<tr class="${fSpend || fSplit || fCrm ? 'chk-bad' : ''}"><td>${num(d.slice(5))}</td><td>${esc(pName(p))}</td>
+      rows.push(`<tr class="${fSpend || fSplit || fCrm ? 'chk-bad' : ''}"><td>${esc(fDay(d))}</td><td>${esc(pName(p))}</td>
         <td>${a ? num(fU2(a.lg)) : '-'}</td><td class="${fSpend ? 'chk-x' : ''}">${a ? num(fU2(dp.spend || 0)) : '-'}</td>
         <td>${a ? num(fU2(a.br)) : '-'}</td><td class="${fSplit ? 'chk-x' : ''}">${a && t0 != null ? num(fU2(t0)) : '-'}</td>
         <td class="${fCrm ? 'chk-x' : ''}">${num(fN(crmD))} / ${num(fN(crmO))}</td><td>${fSpend || fSplit || fCrm ? '✗' : '✓'}</td></tr>`);
@@ -515,8 +515,9 @@ function waReport(C, P) {
   return head + kp + tbl + `<div class="panel trend-panel" style="margin-top:14px"><div class="trend-cw"><canvas id="mkWaRep"></canvas></div></div>`;
 }
 
-const fDay = d => new Intl.DateTimeFormat(L === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z')).replace('Sept', 'Sep');
-const fRange = (a, b) => a === b ? fDay(a) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${fDay(b)}` : `${fDay(a)} – ${fDay(b)}`;
+const fDay = d => AwonDays.day(d, L);
+const fRange = (a, b) => AwonDays.range(a, b, L);
+const cDay = d => AwonDays.chart(d, L);
 function render({ ds, from, to, lang, perf, cmp }) {
   L = lang === 'ar' ? 'ar' : 'en';
   const root = $('#mkt'); if (!root) return;
@@ -730,7 +731,7 @@ function render({ ds, from, to, lang, perf, cmp }) {
 
   // --- charts
   const ds_ = Object.keys(C.days).filter(d => d >= from && d <= end).sort();
-  const lbl = ds_.map(d => d.slice(5)), dense = ds_.length > 45;
+  const lbl = ds_.map(cDay), dense = ds_.length > 45;
   const line = (label, data, color, axis = 'y', w = 2, dash) => ({ type: 'line', label, data, borderColor: color, backgroundColor: color, pointRadius: dense ? 0 : 2, borderWidth: w, tension: .25, yAxisID: axis, borderDash: dash, spanGaps: true, order: 0 });
   const bar = (label, data, color, stack) => ({ type: 'bar', label, data, backgroundColor: color, borderRadius: 2, stack, order: 1 });
   const G = d => C.days[d];
@@ -801,7 +802,7 @@ function render({ ds, from, to, lang, perf, cmp }) {
   // driver forecast from paid spend (public/drivers.js), under the city charts
   if (window.AwonDrivers) AwonDrivers.render({ ds, to, lang: L, el: 'mkDrivers' });
   if (window.AwonHours) AwonHours.render({ ds, to, lang: L, el: 'mkHours' });
-  pace.forEach((p, i) => { const c = paceCol(p.pct); chart('mkPace' + i, { data: { labels: paceDays.map(d => d.slice(5)), datasets: [
+  pace.forEach((p, i) => { const c = paceCol(p.pct); chart('mkPace' + i, { data: { labels: paceDays.map(cDay), datasets: [
       { type: 'line', label: t('paceAct'), data: p.act, borderColor: c, backgroundColor: c + '22', fill: true, pointRadius: 0, borderWidth: 2, tension: .2 },
       { type: 'line', label: t('paceTgt'), data: p.tgt, borderColor: '#15373a', borderDash: [4, 3], pointRadius: 0, borderWidth: 1.2, fill: false }] },
     options: { scales: { x: { display: false }, y: { ticks: { maxTicksLimit: 3, callback: v => fN(v), font: { size: 10 } } } },

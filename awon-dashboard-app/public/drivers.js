@@ -95,7 +95,7 @@ function render({ ds, to, lang: l, el }) {
   const f = (c, s) => { const paid = c.paid7 * Math.pow(Math.max(s, 1) / c.S7, c.b), leads = paid + c.base, pk = leads * c.conv; return { paid, leads, pk, kg: pk * c.kgp, need: pk / cap, cpl: paid > 0.5 ? s / paid : null }; };
   const spendFor = (c, drivers) => { const paid = drivers * cap / c.conv - c.base; return paid <= 0 ? 0 : c.S7 * Math.pow(paid / c.paid7, 1 / c.b); };
   const hasPlan = M.cities.some(c => c.plan != null);
-  const fD = iso => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
+  const fD = iso => AwonDays.day(iso, lang);
 
   root.innerHTML = `<div class="panel df">
     <div class="df-h"><div><h3 class="ch">${esc(t('title'))}</h3><p class="muted df-sub">${esc(t('sub')(fD(M.from), fD(M.end)))}</p></div>

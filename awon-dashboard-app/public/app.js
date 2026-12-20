@@ -189,8 +189,9 @@ let cmpCustom = (() => { try { return JSON.parse(localStorage.getItem('awon-cmp-
 if (cmpMode === 'custom' && !cmpCustom) cmpMode = 'prev';
 const nDays = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
 let cmpR = null, perfC = null, heatC = null, heatCFail = false, cmpLen = null;
-const fmtDay = d => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z')).replace('Sept', 'Sep');
-const fmtRange = (a, b) => a === b ? fmtDay(a) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${fmtDay(b)}` : `${fmtDay(a)} – ${fmtDay(b)}`;
+const fmtDay = d => AwonDays.day(d, lang);           // "Mon 14 Dec"
+const fmtRange = (a, b) => AwonDays.range(a, b, lang);
+const chartDay = d => AwonDays.chart(d, lang);       // "Mon 14/12" on chart axes
 const cmpShort = () => cmpR ? t('vs')(fmtRange(cmpR.from, cmpR.to)) : '';
 // change vs the comparison period; kind: 'volume' (up is good), 'cost' (down is good), anything else neutral
 function dchg(cur, prev, kind, minBase = 0) {
@@ -464,7 +465,7 @@ let trendSeries = [], tview = (() => { try { return localStorage.getItem('awon-t
 function renderTrend() {
   const s = trendSeries, rtl = lang === 'ar', dense = s.length > 45;
   $$('[data-tview]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tview === tview)));
-  const lbl = s.map(d => d.date.slice(5));
+  const lbl = s.map(d => chartDay(d.date));
   const xs = { reverse: rtl, grid: { display: false }, ticks: { maxTicksLimit: 14 } };
   const yL = cb => ({ position: rtl ? 'right' : 'left', grid: { color: 'rgba(29,74,79,.08)' }, beginAtZero: true, ticks: { callback: cb } });
   const yR = cb => ({ position: rtl ? 'left' : 'right', grid: { display: false }, beginAtZero: true, ticks: { callback: cb } });
@@ -533,14 +534,14 @@ function renderCharts(s) {
 
   // 1) cost per kg by source group (7-day rolling, so Fridays and quiet days don't spike the line)
   const roll = (g, i) => { let sp = 0, kg = 0; for (let j = Math.max(0, i - 6); j <= i; j++) { sp += s[j]['sp_' + g] || 0; kg += s[j]['kg_' + g] || 0; } return kg > 50 ? sp / kg : null; };
-  mkChart('cGroupCpk', { type: 'line', data: { labels: s.map(d => d.date.slice(5)), datasets: ['paid', 'organic', 'wa'].map(g => ({
+  mkChart('cGroupCpk', { type: 'line', data: { labels: s.map(d => chartDay(d.date)), datasets: ['paid', 'organic', 'wa'].map(g => ({
     label: t(g), data: s.map((d, i) => roll(g, i)), borderColor: GCOL[g], backgroundColor: GCOL[g], pointRadius: s.length > 45 ? 0 : 2, borderWidth: 2, spanGaps: true, tension: .25 })) },
     options: { scales: { x: xs, y: ys(v => '$' + fmtN(v, 2)) } } });
 
   // 2) cumulative kg vs cumulative target
   let ca = 0, ct = 0;
   const cum = s.map(d => { ca += d.weight; ct += d.weightT; return { d: d.date, a: ca, t: ct }; });
-  mkChart('cCumKg', { type: 'line', data: { labels: cum.map(c => c.d.slice(5)), datasets: [
+  mkChart('cCumKg', { type: 'line', data: { labels: cum.map(c => chartDay(c.d)), datasets: [
     { label: t('kgActual'), data: cum.map(c => c.a), borderColor: '#0ca39d', backgroundColor: 'rgba(12,163,157,.12)', fill: true, pointRadius: 0, borderWidth: 2.5 },
     { label: t('kgTarget'), data: cum.map(c => c.t), borderColor: '#eda737', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 }] },
     options: { scales: { x: xs, y: ys(v => fmtN(v / 1000) + 'k') } } });

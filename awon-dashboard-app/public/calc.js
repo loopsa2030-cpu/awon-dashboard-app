@@ -305,3 +305,19 @@
   }
   return { compute, cmpRange };
 });
+
+/* Day labels with the weekday, shared by every tab. lang: 'en' | 'ar'. iso: YYYY-MM-DD (a KSA day).
+   AwonDays.day('2026-12-14','en')  -> "Mon 14 Dec"     (text: ranges, headings, tables)
+   AwonDays.chart('2026-12-14','en') -> "Mon 14/12"      (chart axes and tooltips)
+   AwonDays.range(a, b, lang)       -> "Mon 1 – Sun 14 Dec" */
+(function (root) {
+  if (typeof window === 'undefined') return;
+  const loc = l => l === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB';
+  const D = iso => new Date(iso + 'T00:00:00Z');
+  const wd = (iso, l) => new Intl.DateTimeFormat(loc(l), { weekday: 'short', timeZone: 'UTC' }).format(D(iso));
+  const dm = (iso, l) => new Intl.DateTimeFormat(loc(l), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(D(iso)).replace('Sept', 'Sep');
+  const day = (iso, l) => iso ? `${wd(iso, l)} ${dm(iso, l)}` : '';
+  const chart = (iso, l) => iso ? `${wd(iso, l)} ${+iso.slice(8)}/${+iso.slice(5, 7)}` : '';
+  const range = (a, b, l) => a === b ? day(a, l) : a.slice(0, 7) === b.slice(0, 7) ? `${wd(a, l)} ${+a.slice(8)} – ${day(b, l)}` : `${day(a, l)} – ${day(b, l)}`;
+  root.AwonDays = { wd, day, chart, range };
+})(typeof self !== 'undefined' ? self : this);
