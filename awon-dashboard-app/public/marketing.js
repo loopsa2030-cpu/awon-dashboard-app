@@ -10,6 +10,9 @@ const T = {
     winTitle: 'Winning ads', winSub: 'Lowest cost per platform lead among lead-gen ads in the selected period', winLoading: 'Loading ad previews…', winNone: 'No ad qualified yet in this period.', winErr: 'Could not load ad previews', winMeta: 'Meta', winTiktok: 'TikTok', winSnapchat: 'Snapchat', winCpl: 'Cost per lead', winSpend: 'Spend', winLeads: 'Leads', winAvg: 'platform average', winMin: m => `Ads with at least ${m} spend`, winMerged: n => `${n} ads, same creative`, winNoThumb: 'No preview', winNote: 'Previews come straight from the ad platforms and refresh every 30 minutes. Same creative running in several ad sets or cities is combined. Meta leads count website leads and WhatsApp conversations.',
     insights: 'What changed and what to do', insightsSub: (a, b) => `Selected period compared with ${b}`,
     noInsights: 'No big moves against the previous period. Keep budgets steady and keep testing creatives.',
+    referral: 'Referral', refLeads: 'Referral leads', refShare: 'Share of all leads', refPickups: 'Pickups', refRate: 'Pickup rate', refKg: 'Kg collected',
+    refNote: 'Referral = Odoo leads from the sources Referral, Referral-new and family_friends (Odoo counts, not scaled to the Daily sheet). Pickups and kg are leads created in the period that reached Won. They also stay inside Organic above. There is no website visit data for referrals yet.',
+    refNone: 'No referral leads in this period.', refDaily: 'Referral leads per day', pickupRate: 'Pickup rate', kg: 'Kg', pickups: 'Pickups',
     paid: 'Paid ads', organic: 'Organic', wa: 'WhatsApp & CRM', cities: 'Cities (daily sheet view)', daily: 'Daily sheet',
     cohorts: 'Weekly cohorts and breakdowns',
     spend: 'Spend', crmLeads: 'CRM leads', nativeLeads: 'Native leads', crmCpl: 'CRM CPL', nativeCpl: 'Native CPL', gap: 'Native vs CRM',
@@ -70,6 +73,9 @@ const T = {
     winTitle: 'الإعلانات الفائزة', winSub: 'أقل تكلفة لكل عميل محتمل من المنصة بين إعلانات توليد العملاء في الفترة المحددة', winLoading: 'جارٍ تحميل معاينات الإعلانات…', winNone: 'لا يوجد إعلان مؤهل في هذه الفترة بعد.', winErr: 'تعذّر تحميل معاينات الإعلانات', winMeta: 'ميتا', winTiktok: 'تيك توك', winSnapchat: 'سناب شات', winCpl: 'تكلفة العميل', winSpend: 'الإنفاق', winLeads: 'العملاء', winAvg: 'متوسط المنصة', winMin: m => `إعلانات أنفقت ${m} على الأقل`, winMerged: n => `${n} إعلانات بنفس التصميم`, winNoThumb: 'لا توجد معاينة', winNote: 'المعاينات تأتي مباشرة من منصات الإعلان وتتحدّث كل 30 دقيقة. التصميم نفسه عند تشغيله في عدة مجموعات أو مدن يُجمع معًا. عملاء ميتا يشملون عملاء الموقع ومحادثات واتساب.',
     insights: 'ما الذي تغيّر وماذا نفعل', insightsSub: (a, b) => `الفترة المحددة مقارنة بـ ${b}`,
     noInsights: 'لا تغيرات كبيرة مقارنة بالفترة السابقة. حافظوا على الميزانيات واستمروا في اختبار الإعلانات.',
+    referral: 'الإحالة', refLeads: 'عملاء الإحالة', refShare: 'من إجمالي العملاء', refPickups: 'الاستلامات', refRate: 'نسبة الاستلام', refKg: 'الكيلوغرامات المجمّعة',
+    refNote: 'الإحالة = عملاء Odoo من المصادر Referral وReferral-new وfamily_friends (أعداد Odoo دون مطابقة الشيت اليومي). الاستلامات والكيلوغرامات للعملاء المنشأين في الفترة الذين وصلوا إلى Won. تبقى أيضاً ضمن العضوي أعلاه. لا توجد بيانات زيارات للموقع للإحالة بعد.',
+    refNone: 'لا يوجد عملاء إحالة في هذه الفترة.', refDaily: 'عملاء الإحالة يومياً', pickupRate: 'نسبة الاستلام', kg: 'كغ', pickups: 'الاستلامات',
     paid: 'الإعلانات المدفوعة', organic: 'العضوي', wa: 'واتساب وإعادة التفعيل', cities: 'المدن (عرض الشيت اليومي)', daily: 'الشيت اليومي',
     cohorts: 'المجموعات الأسبوعية والتقسيمات',
     spend: 'الإنفاق', crmLeads: 'عملاء CRM', nativeLeads: 'عملاء المنصة', crmCpl: 'تكلفة عميل CRM', nativeCpl: 'تكلفة عميل المنصة', gap: 'المنصة مقابل CRM',
@@ -518,6 +524,20 @@ function waReport(C, P) {
 const fDay = d => AwonDays.day(d, L);
 const fRange = (a, b) => AwonDays.range(a, b, L);
 const cDay = d => AwonDays.chart(d, L);
+// Referral leads (Odoo sources tagged "ref:<id>:<name>" by the server). Raw Odoo counts, not scaled to the Daily sheet.
+function refAgg(ds, from, to) {
+  const R = { leads: 0, won: 0, kg: 0, all: 0, src: {}, city: {}, day: {} };
+  const bump = (o, k) => o[k] || (o[k] = { leads: 0, won: 0, kg: 0 });
+  for (const [d, c, g, plat, won, n, kg] of ((ds.odoo && ds.odoo.rows) || [])) {
+    if (d < from || d > to) continue;
+    R.all += n;
+    if (!(typeof plat === 'string' && plat.startsWith('ref:'))) continue;
+    const name = plat.split(':').slice(2).join(':') || plat;
+    for (const x of [R, bump(R.src, name), bump(R.city, c || 'unknown')]) { x.leads += n; if (won) { x.won += n; x.kg += kg; } }
+    const dd = R.day[d] || (R.day[d] = {}); dd[name] = (dd[name] || 0) + n;
+  }
+  return R;
+}
 function render({ ds, from, to, lang, perf, cmp }) {
   L = lang === 'ar' ? 'ar' : 'en';
   const root = $('#mkt'); if (!root) return;
@@ -539,6 +559,26 @@ function render({ ds, from, to, lang, perf, cmp }) {
   const vsTxt = CMP_ON ? t('vsR')(fRange(pFrom, pTo)) : '';
   const T = targets(ds, from, end);
   const C = aggregate(ds, from, end), P = aggregate(ds, pFrom, pTo);
+  const RC = refAgg(ds, from, end), RP = refAgg(ds, pFrom, pTo);
+  const refRow = (label, x, q) => `<tr><td>${esc(label)}</td><td>${num(fN(x.leads))}${q ? delta(x.leads, q.leads, 'up', 5) : ''}</td><td>${num(fP(div(x.leads, RC.leads), 0))}</td><td>${num(fN(x.won))}</td><td>${num(fP(div(x.won, x.leads), 0))}</td><td>${num(fN(x.kg))}</td></tr>`;
+  const refHead = first => `<thead><tr><th>${esc(first)}</th><th>${t('leads')}</th><th>${t('share')}</th><th>${t('pickups')}</th><th>${t('pickupRate')}</th><th>${t('kg')}</th></tr></thead>`;
+  const refSrcRows = Object.entries(RC.src).sort((a, b) => b[1].leads - a[1].leads).map(([k, x]) => refRow(k, x, RP.src[k] || { leads: 0 })).join('');
+  const refCityRows = Object.entries(RC.city).sort((a, b) => b[1].leads - a[1].leads).map(([k, x]) => refRow(k === 'unknown' ? t('national') : cityName(k), x)).join('');
+  const refTot = refRow(t('total'), RC, RP).replace('<tr>', '<tr class="tot">');
+  const refHtml = `<section><div class="sec-h"><h2>${t('referral')}</h2><p>${esc(vsTxt)}</p></div>
+    <div class="kpis">
+      ${kpi(t('refLeads'), fN(RC.leads), delta(RC.leads, RP.leads, 'up', 5))}
+      ${kpi(t('refShare'), fP(div(RC.leads, RC.all), 2), delta(div(RC.leads, RC.all), div(RP.leads, RP.all)))}
+      ${kpi(t('refPickups'), fN(RC.won), delta(RC.won, RP.won, 'up', 5))}
+      ${kpi(t('refRate'), fP(div(RC.won, RC.leads), 0), delta(div(RC.won, RC.leads), div(RP.won, RP.leads)))}
+      ${kpi(t('refKg'), fN(RC.kg), delta(RC.kg, RP.kg, 'up', 50))}
+    </div>
+    ${RC.leads ? `<div class="panel trend-panel" style="margin-top:14px"><h3 class="ch" style="padding:16px 18px 0">${t('refDaily')}</h3><div class="trend-cw"><canvas id="mkRef"></canvas></div></div>
+    <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table class="mk">${refHead(t('source'))}<tbody>${refSrcRows}</tbody><tfoot>${refTot}</tfoot></table></div></div>
+    <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table class="mk">${refHead(t('city'))}<tbody>${refCityRows}</tbody></table></div></div>`
+      : `<div class="panel" style="margin-top:14px;padding:16px 18px;color:var(--muted)">${esc(t('refNone'))}</div>`}
+    <p class="note" style="margin-top:10px;color:var(--muted);font-size:12px">${esc(t('refNote'))}</p>
+  </section>`;
   const pt = C.paidT, pp = P.paidT;
 
   // --- insights
@@ -694,6 +734,8 @@ function render({ ds, from, to, lang, perf, cmp }) {
     ${waRepHtml}
   </section>
 
+  ${refHtml}
+
   <section><div class="sec-h"><h2>${t('cities')}</h2></div>
     <div class="panel trend-panel">${chips('cityView', [['mix', t('vCityMix')], ['trend', t('vCityTrend')]])}<div class="trend-cw"><canvas id="mkCity"></canvas></div></div>
     ${paceHtml}
@@ -774,6 +816,12 @@ function render({ ds, from, to, lang, perf, cmp }) {
       y2: { position: L === 'ar' ? 'left' : 'right', beginAtZero: true, grid: { display: false }, ticks: { callback: v => fN(v) } },
       y3: { display: false, beginAtZero: true } } } });
 
+  {
+    const names = Object.keys(RC.src).sort((a, b) => RC.src[b].leads - RC.src[a].leads), pal = ['#0ca39d', '#1d4a4f', '#eda737', '#b54e37', '#9bb7b9'];
+    const rd = []; for (let d = from; d <= end; d = addD(d, 1)) rd.push(d);
+    if (RC.leads) chart('mkRef', { type: 'bar', data: { labels: rd.map(cDay), datasets: names.map((nm, i) => ({ label: nm, data: rd.map(d => (RC.day[d] && RC.day[d][nm]) || 0), backgroundColor: pal[i % pal.length], stack: 'r' })) },
+      options: { scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0, callback: v => fN(v) } } } } });
+  }
   chart('mkWa', { data: { labels: lbl, datasets: [
       bar(t('crmLeads'), ds_.map(d => G(d).waCrm), 'rgba(36,89,95,.8)'),
       ...tgtLine('wa'),

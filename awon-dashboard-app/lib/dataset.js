@@ -12,6 +12,8 @@ const snapshot = require('./snapshot');
 const kpi = require('./kpi');
 const ops = require('./ops');
 const { favouriteGroups, makeGroupOf } = require('./leadgroups');
+// Odoo sources shown as Referral on the Marketing tab: Referral (10), Referral-new (822), family_friends (619)
+const REFERRAL_IDS = new Set(String(process.env.REFERRAL_SOURCE_IDS || '10,822,619').split(',').map(Number).filter(Boolean));
 
 const TTL = 10 * 60 * 1000;
 let cached = null, building = null;
@@ -78,7 +80,9 @@ async function odooPart(to) {
     const date = new Date(new Date(utc.replace(' ', 'T') + 'Z').getTime() + 3 * 3600e3).toISOString().slice(0, 10);
     const city = cityKey(stateName(g.state_id)) || 'unknown';
     let { group, platform } = groupOf(g.source_id);
-    if (group === 'organic') platform = odoo.organicPlatform(g.source_id ? g.source_id[1] : '');
+    if (group === 'organic') platform = REFERRAL_IDS.has(g.source_id && g.source_id[0])
+      ? `ref:${g.source_id[0]}:${String(g.source_id[1]).replace(/[|:]/g, ' ')}`   // Marketing > Referral; other views count it as "other organic"
+      : odoo.organicPlatform(g.source_id ? g.source_id[1] : '');
     else if (group === 'wa') platform = null;
     const wonFlag = g.stage_id && /won/i.test(g.stage_id[1]) ? 1 : 0;
     const k = [date, city, group, platform, wonFlag].join('|');
