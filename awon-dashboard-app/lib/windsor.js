@@ -69,7 +69,7 @@ async function platform(name, from, to) {
 }
 
 // Ad-level rows for matching partner names at campaign, ad set or ad level: [date, campaign, adSet, ad, spend, leads]
-// (Meta uses Website leads here, the number the partnership benchmark is built on). Rows with no spend and no leads are dropped.
+// (Meta uses Website leads here). Rows with no spend and no leads are dropped.
 const AD_LEVEL = {
   google:   { adset: 'ad_group_name', ad: null, leads: 'conversions' },
   snapchat: { adset: 'ad_squad_name', ad: 'ad_name', leads: 'conversion_sign_ups' },
