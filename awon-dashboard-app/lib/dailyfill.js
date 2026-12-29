@@ -9,7 +9,9 @@
 //   H          native CPL: F / platform-reported leads for the same campaigns
 //   L          "organic spend": branding (non lead-gen) ad spend, same city rules; branding with no city is split equally
 //              over the 7 cities (Qassim excluded), except Meta "Profile Visits", which follows Meta's region breakdown
-// Never touched: Q (WA spend, typed by the team), AF (pickups, logistics) and anything already filled unless force is set.
+// Re-check (resync): the platforms revise spend and Odoo leads get archived or re-sourced after a day is filled, so the nightly run
+// also re-reads the 7 days before and corrects D, F and H, to keep the sheet equal to the ad accounts and Odoo.
+// Never touched: Q (WA spend, typed by the team), AF (pickups, logistics) and, apart from the re-check, anything already filled unless force is set.
 const odoo = require('./odoo');
 const google = require('./google');
 const windsor = require('./windsor');
@@ -67,13 +69,25 @@ async function leadShares(platform, date) {
   for (const g of res) { const c = cityKey(stateName(g.state_id)); if (!SPLIT_CITIES.includes(c)) continue; by[c] = (by[c] || 0) + g.__count; tot += g.__count; }
   return { leads: tot, shares: SPLIT_CITIES.map(c => [c, tot ? (by[c] || 0) / tot : 1 / SPLIT_CITIES.length]).filter(x => x[1] > 0) };
 }
-async function spendFor(date) {
+// One query for a whole range, answered day by day (the re-check covers several days). Snapchat ad squad reports fail over more
+// than one day, so those are asked per day.
+function rangeQuery(from, to) {
+  const memo = new Map();
+  return async (connector, account, fields, date) => {
+    if (connector === 'snapchat' && fields.includes('ad_squad_name')) return windsor.query(connector, account, fields, date, date);
+    const k = connector + '|' + fields.join(',');
+    if (!memo.has(k)) memo.set(k, windsor.query(connector, account, fields, from, to));
+    return (await memo.get(k)).filter(r => String(r.date).slice(0, 10) === date);
+  };
+}
+const dayQuery = (connector, account, fields, date) => windsor.query(connector, account, fields, date, date);
+async function spendFor(date, query = dayQuery) {
   const paid = {}, native = {}, brand = {}, notes = [];
   const add = (o, c, v) => { o[c] = (o[c] || 0) + v; };
   let splitBrand = 0;
   // The platforms run in parallel (each one's own queries stay in order)
   await Promise.all(Object.entries(PLATFORMS).map(async ([name, p]) => {
-    const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', ...(p.objective ? [p.objective] : []), 'spend', p.leads], date, date);
+    const rows = await query(p.connector, p.account, ['date', 'campaign', 'campaign_id', ...(p.objective ? [p.objective] : []), 'spend', p.leads], date);
     const cityless = [];
     for (const r of rows) {
       const sp = (Number(r.spend) || 0) * FX, ld = Number(r[p.leads]) || 0;
@@ -85,7 +99,7 @@ async function spendFor(date) {
     }
     if (!cityless.some(x => x.sp)) return;
     // Campaigns without a city: use the ad group / ad set / ad squad names
-    const sets = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.adset, 'spend', p.leads], date, date);
+    const sets = await query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.adset, 'spend', p.leads], date);
     // Match by campaign ID: Windsor can report a renamed campaign under its old name in one report and the new one in another
     const same = (x, cl) => (cl.id && x.campaign_id ? String(x.campaign_id) === cl.id : String(x.campaign || '') === cl.campaign);
     for (const cl of cityless) {
@@ -108,7 +122,7 @@ async function spendFor(date) {
       if (cl.lg) { notes.push(`${name} "${cl.campaign}": $${r2(left)} lead-gen spend with no city, left out of paid spend`); continue; }
       if (name === 'meta' && /profile.?visits/i.test(cl.campaign) && p.region) {
         // Meta Profile Visits: by Meta region; Makkah region goes to Jeddah
-        const reg = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.region, 'spend'], date, date);
+        const reg = await query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.region, 'spend'], date);
         let used = 0;
         for (const g of reg) {
           if (!same(g, cl)) continue;
@@ -197,4 +211,40 @@ async function fill(date, opts = {}) {
     ...(opts.sources ? { leadsBySource: Object.fromEntries(Object.entries(L.bySource).map(([g, m]) => [g, Object.fromEntries(Object.entries(m).sort((x, y) => y[1] - x[1]))])) } : {}) };
 }
 
-module.exports = { fill };
+// ---------- re-check of filled days ----------
+// Corrects paid leads (D), paid spend (F) and native CPL (H) for every day from..to. opts.dry compares only.
+// Guard (on unless opts.guard === false): when a day's new total is over 15% below the sheet, that column is kept and reported,
+// so a half-loaded source or a day the team typed on purpose is never wiped by the nightly run.
+async function resync(from, to, opts = {}) {
+  const dates = []; for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) dates.push(d);
+  const q = rangeQuery(from, to), tabs = {}, out = [], updates = [];
+  const tabOf = d => tabs[d.slice(0, 7)] || (tabs[d.slice(0, 7)] = tabLayout(d));
+  const one = async date => {
+    const [layout, L, S] = await Promise.all([tabOf(date), leadsFor(date), spendFor(date, q)]);
+    const block = layout.days[date];
+    if (!block) return { date, error: 'no block in the tab' };
+    const n = v => Number(v) || 0, was = { D: 0, F: 0 }, now = { D: 0, F: 0 }, val = {};
+    for (const [c, cell] of Object.entries(block)) {
+      const D = (L.leads[c] || {}).paid || 0, F = r2(S.paid[c] || 0), nat = S.native[c] || 0;
+      val[c] = { paidLeads: D, paidSpend: F, cplNative: F && nat ? r2(F / nat) : null };
+      was.D += n(cell.paidLeads); was.F += n(cell.paidSpend); now.D += D; now.F += F;
+    }
+    const kept = [], keep = (k, name) => { if (opts.guard !== false && now[k] < was[k] * 0.85) { kept.push(`${name}: sheet ${r2(was[k])}, source ${r2(now[k])}`); return true; } return false; };
+    const noD = keep('D', 'paid leads'), noF = keep('F', 'paid spend');
+    let cells = 0;
+    for (const [c, cell] of Object.entries(block)) for (const [k, v] of Object.entries(val[c])) {
+      if (v === null || (k === 'paidLeads' ? noD : noF)) continue;
+      if (empty(cell[k]) ? !v : Math.abs(n(cell[k]) - v) < 0.005) continue;
+      cells++; updates.push({ range: `'${layout.tab}'!${COL[k]}${cell.row}`, values: [[v]] });
+    }
+    // what cannot be in the sheet: paid leads outside its 8 cities, and lead-gen spend with no city
+    const all = Object.entries(L.bySource.paid || {}).reduce((a, [, x]) => a + x, 0);
+    return { date, cells, leads: [was.D, now.D], spend: [r2(was.F), r2(now.F)], leadsOutside: all - now.D, ...(kept.length ? { kept } : {}),
+      ...(S.notes.some(x => /left out/.test(x)) ? { notes: S.notes.filter(x => /left out/.test(x)) } : {}) };
+  };
+  for (let i = 0; i < dates.length; i += 4) out.push(...await Promise.all(dates.slice(i, i + 4).map(d => one(d).catch(e => ({ date: d, error: e.message })))));
+  if (!opts.dry && updates.length) await google.sheet.batchUpdate(SHEET_ID, updates);
+  return { from, to, dry: !!opts.dry, cells: updates.length, written: opts.dry ? 0 : updates.length, days: out };
+}
+
+module.exports = { fill, resync };
