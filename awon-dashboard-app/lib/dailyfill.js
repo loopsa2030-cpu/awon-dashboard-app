@@ -70,11 +70,11 @@ async function leadShares(platform, date) {
   return { leads: tot, shares: SPLIT_CITIES.map(c => [c, tot ? (by[c] || 0) / tot : 1 / SPLIT_CITIES.length]).filter(x => x[1] > 0) };
 }
 // One query for a whole range, answered day by day (the re-check covers several days). Snapchat ad squad reports fail over more
-// than one day, so those are asked per day.
+// than one day unless they go down to the ad, so the ad name is added there.
 function rangeQuery(from, to) {
   const memo = new Map();
   return async (connector, account, fields, date) => {
-    if (connector === 'snapchat' && fields.includes('ad_squad_name')) return windsor.query(connector, account, fields, date, date);
+    if (connector === 'snapchat' && fields.includes('ad_squad_name')) fields = [...fields, 'ad_name'];
     const k = connector + '|' + fields.join(',');
     if (!memo.has(k)) memo.set(k, windsor.query(connector, account, fields, from, to));
     return (await memo.get(k)).filter(r => String(r.date).slice(0, 10) === date);
