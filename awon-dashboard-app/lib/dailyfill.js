@@ -23,6 +23,9 @@ const SHEET_ID = process.env.MTD_SHEET_ID || google.MTD_FILE_ID;
 const FX = Number(process.env.ADS_FX_TO_USD || 1);
 const SHEET_CITIES = { riyadh: 'Riyadh', jeddah: 'Jeddah', mecca: 'Mecca', taif: 'Taif', madina: 'Medinah', sharqia: 'Sharqia', asir: 'Asir', qassim: 'Qassim' };
 const SPLIT_CITIES = ['riyadh', 'jeddah', 'mecca', 'taif', 'madina', 'sharqia', 'asir'];   // equal split of city-less branding
+// Places with no row of their own in the sheet, counted under the nearest city that has one (team decision, 29 Dec 2026)
+const SHEET_UNDER = { kharj: 'riyadh', yanbu: 'madina' };
+const sheetCity = state => { const c = cityKey(stateName(state)) || 'unknown'; return SHEET_UNDER[c] || c; };
 const COL = { paidTarget: 'C', paidLeads: 'D', paidSpend: 'F', cplNative: 'H', orgTarget: 'I', orgLeads: 'J', brand: 'L', waTarget: 'N', waLeads: 'O' };
 const r2 = v => Math.round(v * 100) / 100;
 const stateName = s => (s ? String(s[1]).replace(/\s*\(SA\)\s*$/, '') : '');
@@ -47,17 +50,17 @@ async function leadsFor(date) {
   const groupOf = makeGroupOf(fav);
   const favFirst = src => { const id = src ? src[0] : null; return id && fav.map[id] ? fav.map[id] : odoo.classify(src ? src[1] : '').group; };
   const res = await odoo.readGroup('crm.lead', [...odoo.SCOPE, ...odoo.ksaRange('create_date', date, date)], ['total_weight:sum'], ['state_id', 'source_id']);
-  const leads = {}, leadsFav = {}, outside = {}, bySource = {};   // bySource: group -> "source name (id)" -> count (all cities)
+  const leads = {}, leadsFav = {}, outside = {}, outsidePaid = {}, bySource = {};   // bySource: group -> "source name (id)" -> count (all cities)
   const add = (o, c, g, n) => { o[c] = o[c] || { paid: 0, organic: 0, wa: 0 }; o[c][g] = (o[c][g] || 0) + n; };
   for (const g of res) {
-    const c = cityKey(stateName(g.state_id)) || 'unknown';
+    const c = sheetCity(g.state_id);
     const grp = groupOf(g.source_id).group || 'organic', sk = g.source_id ? `${g.source_id[1]} (${g.source_id[0]})` : '(no source)';
     bySource[grp] = bySource[grp] || {}; bySource[grp][sk] = (bySource[grp][sk] || 0) + g.__count;
-    if (!SHEET_CITIES[c]) { outside[c] = (outside[c] || 0) + g.__count; continue; }
+    if (!SHEET_CITIES[c]) { outside[c] = (outside[c] || 0) + g.__count; if (grp === 'paid') outsidePaid[c] = (outsidePaid[c] || 0) + g.__count; continue; }
     add(leads, c, groupOf(g.source_id).group || 'organic', g.__count);
     add(leadsFav, c, favFirst(g.source_id) || 'organic', g.__count);
   }
-  return { leads, leadsFav, outside, bySource };
+  return { leads, leadsFav, outside, outsidePaid, bySource };
 }
 
 // ---------- spend (Windsor) ----------
@@ -66,7 +69,7 @@ async function leadShares(platform, date) {
   const f = new Date(date + 'T00:00:00Z'); f.setUTCDate(f.getUTCDate() - 29);
   const by = {}; let tot = 0;
   const res = await odoo.readGroup('crm.lead', [...odoo.SCOPE, ...odoo.ksaRange('create_date', f.toISOString().slice(0, 10), date), ['source_id', 'in', odoo.PAID_SOURCES[platform]]], [], ['state_id']);
-  for (const g of res) { const c = cityKey(stateName(g.state_id)); if (!SPLIT_CITIES.includes(c)) continue; by[c] = (by[c] || 0) + g.__count; tot += g.__count; }
+  for (const g of res) { const c = sheetCity(g.state_id); if (!SPLIT_CITIES.includes(c)) continue; by[c] = (by[c] || 0) + g.__count; tot += g.__count; }
   return { leads: tot, shares: SPLIT_CITIES.map(c => [c, tot ? (by[c] || 0) / tot : 1 / SPLIT_CITIES.length]).filter(x => x[1] > 0) };
 }
 // One query for a whole range, answered day by day (the re-check covers several days). Snapchat ad squad reports fail over more
@@ -237,9 +240,8 @@ async function resync(from, to, opts = {}) {
       if (empty(cell[k]) ? !v : Math.abs(n(cell[k]) - v) < 0.005) continue;
       cells++; updates.push({ range: `'${layout.tab}'!${COL[k]}${cell.row}`, values: [[v]] });
     }
-    // what cannot be in the sheet: paid leads outside its 8 cities, and lead-gen spend with no city
-    const all = Object.entries(L.bySource.paid || {}).reduce((a, [, x]) => a + x, 0);
-    return { date, cells, leads: [was.D, now.D], spend: [r2(was.F), r2(now.F)], leadsOutside: all - now.D, ...(kept.length ? { kept } : {}),
+    // what cannot be in the sheet: paid leads outside its cities, and lead-gen spend with no city
+    return { date, cells, leads: [was.D, now.D], spend: [r2(was.F), r2(now.F)], leadsOutside: L.outsidePaid, ...(kept.length ? { kept } : {}),
       ...(S.notes.some(x => /left out/.test(x)) ? { notes: S.notes.filter(x => /left out/.test(x)) } : {}) };
   };
   for (let i = 0; i < dates.length; i += 4) out.push(...await Promise.all(dates.slice(i, i + 4).map(d => one(d).catch(e => ({ date: d, error: e.message })))));
