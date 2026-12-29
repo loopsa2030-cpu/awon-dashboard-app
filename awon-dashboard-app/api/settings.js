@@ -33,7 +33,7 @@ function clean(b) {
   return {
     months,
     refs: { kgPer1000: num(refs.kgPer1000), leadsPer1000: num(refs.leadsPer1000), cpl: num(refs.cpl), cpk: num(refs.cpk), pickupRate: num(refs.pickupRate), kgPerOrder: num(refs.kgPerOrder),
-      leadsPer1000By: { meta: num(refs.leadsPer1000By && refs.leadsPer1000By.meta), tiktok: num(refs.leadsPer1000By && refs.leadsPer1000By.tiktok), snapchat: num(refs.leadsPer1000By && refs.leadsPer1000By.snapchat), google: num(refs.leadsPer1000By && refs.leadsPer1000By.google) } },
+      leadsPer1000By: { meta: num(refs.leadsPer1000By && refs.leadsPer1000By.meta), tiktok: num(refs.leadsPer1000By && refs.leadsPer1000By.tiktok), snapchat: num(refs.leadsPer1000By && refs.leadsPer1000By.snapchat), google: num(refs.leadsPer1000By && refs.leadsPer1000By.google), x: num(refs.leadsPer1000By && refs.leadsPer1000By.x), openai: num(refs.leadsPer1000By && refs.leadsPer1000By.openai) } },
     noResultMin: num(b.noResultMin) == null ? 50 : num(b.noResultMin),
     driverCap: num(b.driverCap) == null ? 28 : num(b.driverCap),
     partnerTargets: { active: str(b.partnerTargets && b.partnerTargets.active, 20), leads: num(b.partnerTargets && b.partnerTargets.leads), kg: num(b.partnerTargets && b.partnerTargets.kg) },

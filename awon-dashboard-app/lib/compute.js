@@ -6,7 +6,7 @@ const { CITY_LABELS } = require('./cities');
 const { classify } = require('./odoo');
 
 const GROUPS = ['paid', 'organic', 'wa'];
-const PLATS = ['snapchat', 'meta', 'google', 'tiktok'];
+const PLATS = ['snapchat', 'meta', 'google', 'tiktok', 'x', 'openai'];
 const div = (a, b) => (b ? a / b : null);
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const eachDay = (a, b) => { const o = []; for (let d = a; d <= b; d = addDays(d, 1)) o.push(d); return o; };

@@ -131,7 +131,7 @@ const range = { date: { type: 'string', description: 'Single day YYYY-MM-DD (KSA
 const RO = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const TOOLS = [
   { name: 'awon_leads_by_day', annotations: { title: 'Awon CRM leads by day', ...RO },
-    description: 'Awon CRM lead counts from Odoo per day (KSA), split into paid / organic / wa (retention) with the dashboard\'s rules (same numbers the nightly Daily-sheet fill writes). Sutra and Cash4Clothes excluded. Optional breakdowns: platform (paid leads by ad platform: meta, google, tiktok, snapchat, other), city (Riyadh, Jeddah, Mecca, Taif, Medinah, Sharqia, Asir, Qassim, other), source (Odoo UTM source).',
+    description: 'Awon CRM lead counts from Odoo per day (KSA), split into paid / organic / wa (retention) with the dashboard\'s rules (same numbers the nightly Daily-sheet fill writes). Sutra and Cash4Clothes excluded. Optional breakdowns: platform (paid leads by ad platform: meta, google, tiktok, snapchat, x, openai = ChatGPT ads, other), other), city (Riyadh, Jeddah, Mecca, Taif, Medinah, Sharqia, Asir, Qassim, other), source (Odoo UTM source).',
     inputSchema: { type: 'object', properties: { ...range, breakdown: { type: 'array', items: { type: 'string', enum: ['platform', 'city', 'source'] } } } }, run: leadsByDay },
   { name: 'awon_leads_by_hour', annotations: { title: 'Awon CRM leads by hour', ...RO },
     description: 'Awon CRM leads per hour of day (KSA, 0-23) and group (paid / organic / wa) for each day in the range (max 31 days).',

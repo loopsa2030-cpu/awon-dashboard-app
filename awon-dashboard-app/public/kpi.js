@@ -22,7 +22,7 @@ const T = {
     ohNote: 'Tools, UGC/IGC, production and outsourced services are entered per month in Settings and divided by the days of that month. Overheads accrue per completed day (monthly amount / days in the month, up to yesterday) and are included in the Total.', openNote: 'Weight arrives days after the lead, so the last days of the month read lower than the final number.',
     cols: { platform: 'Platform', kgk: 'Kg per $1,000', ldk: 'Leads per $1,000', cpl: 'CPL', cpk: 'Cost per kg', pr: 'Pickup rate', kgo: 'Kg per order', nr: 'Spend with no result', spend: 'Spend', leads: 'Valid leads', kg: 'Kg' },
     dir: { up: 'higher is better', down: 'lower is better' },
-    meta: 'Meta', tiktok: 'TikTok', snapchat: 'Snapchat', google: 'Google', wa: 'WhatsApp', total: 'Total', other: 'Not linked to a platform',
+    meta: 'Meta', tiktok: 'TikTok', snapchat: 'Snapchat', google: 'Google', x: 'X', openai: 'OpenAI', wa: 'WhatsApp', total: 'Total', other: 'Not linked to a platform',
     otherHint: 'Sources in Odoo with no ad platform (organic, retention, partners and others). They are never hidden.',
     nrTitle: 'Spend with no result', nrSub: m => `Campaigns that spent $${m} or more in the period and brought nothing back`,
     nrNone: 'No campaign crossed the limit with zero results.', nrCamp: 'Campaign', nrPlat: 'Platform', nrSpend: 'Spend', nrDays: 'Days',
@@ -62,7 +62,7 @@ const T = {
     ohNote: 'الأدوات وUGC/IGC والإنتاج والخدمات الخارجية تُدخل شهرياً في الإعدادات وتُقسم على أيام ذلك الشهر. وتُحتسب لكل يوم مكتمل (حتى أمس) وتدخل ضمن الإجمالي.', openNote: 'الكيلو يتأخر عن الليد لأن الاستلام يحصل بعد أيام، لذلك تظهر آخر أيام الشهر أقل من حقيقتها.',
     cols: { platform: 'المنصة', kgk: 'كيلو لكل 1,000$', ldk: 'ليدز لكل 1,000$', cpl: 'تكلفة الليد', cpk: 'تكلفة الكيلو', pr: 'نسبة الاستلام', kgo: 'كيلو لكل طلب', nr: 'صرف بلا نتيجة', spend: 'الصرف', leads: 'الليدز الصالحة', kg: 'الكيلو' },
     dir: { up: 'الأعلى أفضل', down: 'الأقل أفضل' },
-    meta: 'Meta', tiktok: 'TikTok', snapchat: 'Snapchat', google: 'Google', wa: 'واتساب', total: 'الإجمالي', other: 'غير مربوط بمنصة',
+    meta: 'Meta', tiktok: 'TikTok', snapchat: 'Snapchat', google: 'Google', x: 'إكس', openai: 'OpenAI', wa: 'واتساب', total: 'الإجمالي', other: 'غير مربوط بمنصة',
     otherHint: 'مصادر في Odoo بلا منصة إعلانية (عضوي، تذكير، شركاء وغيرها). لا تُخفى أبداً.',
     nrTitle: 'صرف بلا نتيجة', nrSub: m => `حملات صرفت ${m}$ أو أكثر في الفترة ولم تجلب شيئاً`,
     nrNone: 'لا توجد حملة تجاوزت الحد بلا نتيجة.', nrCamp: 'الحملة', nrPlat: 'المنصة', nrSpend: 'الصرف', nrDays: 'الأيام',
@@ -93,9 +93,9 @@ const T = {
 
 // ---------------- constants ----------------
 // UTM source (source_id) -> ad platform. Other sources belong to the "not linked" line.
-const SRC_PLAT = { 440: 'google', 679: 'google', 550: 'google', 459: 'snapchat', 622: 'snapchat', 443: 'tiktok', 624: 'tiktok', 458: 'meta', 625: 'meta', 623: 'meta', 4: 'meta', 427: 'wa', 769: 'wa', 770: 'wa' };
-const PLATS = ['meta', 'tiktok', 'snapchat', 'google', 'wa'];
-const AD_PLATS = ['meta', 'tiktok', 'snapchat', 'google'];
+const SRC_PLAT = { 440: 'google', 679: 'google', 550: 'google', 459: 'snapchat', 622: 'snapchat', 443: 'tiktok', 624: 'tiktok', 458: 'meta', 625: 'meta', 623: 'meta', 4: 'meta', 549: 'x', 5: 'x', 768: 'openai', 823: 'openai', 427: 'wa', 769: 'wa', 770: 'wa' };
+const PLATS = ['meta', 'tiktok', 'snapchat', 'google', 'x', 'openai', 'wa'];
+const AD_PLATS = ['meta', 'tiktok', 'snapchat', 'google', 'x', 'openai'];
 // First-run values from the request document; the settings screen replaces them.
 const DEFAULTS = {
   months: {}, refs: { kgPer1000: 5263, leadsPer1000: 137, cpl: 7.29, cpk: 0.19, pickupRate: null, kgPerOrder: null, leadsPer1000By: { meta: 114, tiktok: 148, snapchat: 140, google: null } },
@@ -254,7 +254,7 @@ function matrix(ds, from, to) {
       <i>+</i><div><span class="k">${esc(t('eqOh'))}</span><b>${num(fUSD(oh.total))}</b><small>${esc(ohBits || t('eqOhNone'))}</small></div>
       <i>=</i><div class="tot"><span class="k">${esc(t('eqTot'))}</span><b>${num(fUSD(tg.spend))}</b><small>${esc(t('eqTotSub'))}</small></div></div>
     <p class="muted sm">${esc(t('eqGap')(fUSD(rowsSum), fUSD(Math.abs(gap)), gap >= 0))}</p></div>`;
-  return `${main}${eq}<div class="panel"><div class="tbl-wrap"><table class="mx">${head}${[...PLATS.map(row), row('total'), row('other')].join('')}</table></div></div>${nr}
+  return `${main}${eq}<div class="panel"><div class="tbl-wrap"><table class="mx">${head}${[...PLATS.filter(p => !['x', 'openai'].includes(p) || grp[p].spend || grp[p].leads || grp[p].kg).map(row), row('total'), row('other')].join('')}</table></div></div>${nr}
     <ul class="notes"><li>${esc(t('otherHint'))}</li><li>${esc(t('wdNote'))}</li><li>${esc(t('waNote'))}</li><li>${esc(t('ohNote'))}</li></ul>`;
 }
 
@@ -646,7 +646,7 @@ function settingsHTML(ds) {
 
   <section class="panel se-card"><h3 class="ch">${esc(t('seRefs'))}</h3><div class="se-grid">
     ${fld(t('seRefKg'), inp('refs.kgPer1000', R.kgPer1000, 'number', 'step="any"'))}${fld(t('seRefLd'), inp('refs.leadsPer1000', R.leadsPer1000, 'number', 'step="any"'))}
-    ${['meta', 'tiktok', 'snapchat', 'google'].map(p => fld(t('seRefLd').replace('(total)', '(' + t(p) + ')').replace('(الإجمالي)', '(' + t(p) + ')'), inp('refs.leadsPer1000By.' + p, by[p], 'number', 'step="any"'))).join('')}
+    ${AD_PLATS.map(p => fld(t('seRefLd').replace('(total)', '(' + t(p) + ')').replace('(الإجمالي)', '(' + t(p) + ')'), inp('refs.leadsPer1000By.' + p, by[p], 'number', 'step="any"'))).join('')}
     ${fld(t('seRefCpl'), inp('refs.cpl', R.cpl, 'number', 'step="any"'))}${fld(t('seRefCpk'), inp('refs.cpk', R.cpk, 'number', 'step="any"'))}
     ${fld(t('seRefPr'), inp('refs.pickupRate', R.pickupRate, 'number', 'step="any"'))}${fld(t('seRefKgo'), inp('refs.kgPerOrder', R.kgPerOrder, 'number', 'step="any"'))}
     ${fld(t('seNr'), inp('noResultMin', settings.noResultMin, 'number', 'step="1"'))}${fld(t('seCap'), inp('driverCap', settings.driverCap ?? 28, 'number', 'step="1" min="1"'))}</div></section>

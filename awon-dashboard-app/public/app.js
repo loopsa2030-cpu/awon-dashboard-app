@@ -126,7 +126,7 @@ const T = {
     series: { spend: 'الإنفاق', target: 'مستهدف الإنفاق', kg: 'كغ', cpk: 'تكلفة الكيلو (متوسط ٧ أيام)' },
   },
 };
-const PLAT = { snapchat: ['Snapchat', '#eda737'], meta: ['Meta', '#1d4a4f'], google: ['Google Ads', '#0ca39d'], tiktok: ['TikTok', '#b54e37'] };
+const PLAT = { snapchat: ['Snapchat', '#eda737'], meta: ['Meta', '#1d4a4f'], google: ['Google Ads', '#0ca39d'], tiktok: ['TikTok', '#b54e37'], x: ['X Ads', '#5b6770'], openai: ['OpenAI Ads', '#7a5c99'] };
 let lang = localStorage.getItem('awon-lang') || 'en';
 const t = k => T[lang][k];
 const t18 = t;

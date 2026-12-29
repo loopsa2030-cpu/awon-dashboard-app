@@ -21,7 +21,7 @@ const T = {
     vsPrev: 'vs previous period', national: 'All cities / national', untagged: 'Other paid (no platform)', brandCol: 'Branding (not in spend)', cvrCol: 'CVR (CRM leads ÷ GA4 sessions)', sessions: 'sessions', cpmCol: 'CPM', lctr: 'LCTR (link clicks ÷ impressions)',
     chkTitle: 'Data checks', chkSpend: 'Spend = ad accounts', chkSplit: 'Lead-gen + branding = account total', chkCrm: 'CRM leads = Odoo', chkSheet: 'Daily sheet paid', chkVs: 'vs accounts',
     chkMore: 'Day-by-day check', chkDay: 'Day', chkAcc: 'Account lead-gen', chkDash: 'Dashboard spend', chkTot: 'Account total', chkCrmCol: 'CRM: dashboard / Odoo',
-    snapchat: 'Snapchat', google: 'Google Ads', meta: 'Meta', tiktok: 'TikTok',
+    snapchat: 'Snapchat', google: 'Google Ads', meta: 'Meta', tiktok: 'TikTok', x: 'X Ads', openai: 'OpenAI Ads',
     o_web: 'Website organic', o_meta: 'Organic Meta', o_tiktok: 'Organic TikTok', o_snap: 'Organic Snapchat', o_other: 'Partners, PR and other',
     waSrc: 'WhatsApp & CRM',
     allPlat: 'All platforms', allCities: 'All cities', vCityMix: 'Leads by city', vCityTrend: 'Daily leads by city', paceTitle: 'Leads vs target pace per city', paceSub: 'Running total of leads (Daily sheet) vs where the forecast daily target says each city should be by that day. Above the dashed line = ahead. Green on target, amber within 10%, red more than 10% behind.', paceTgt: 'Target to date', paceAct: 'Leads to date',
@@ -32,8 +32,8 @@ const T = {
     notes: 'How these numbers work',
     n1: 'Lead totals per group (Paid, Organic, WhatsApp) match the Daily sheet, same as Performance. The split by platform and source comes from Odoo: each day, Odoo leads are scaled to the sheet total for that group. Native leads are what each ad platform reports (Meta = WhatsApp conversations started).',
     noAds: 'Ad platform data is not available right now, so paid spend per platform is split by CRM leads. Totals are exact; per-platform CPLs are estimates until ad data returns (see notes at the bottom).',
-    n2: 'Spend, native leads and clicks come from each ad account (Meta, Google, Snapchat, TikTok), split into lead-gen and branding by campaign objective; branding is kept out of spend and CPL and shown in its own column. CRM leads are Odoo\'s own counts by source. City comes from the campaign name; campaigns with no city in the name sit under national.',
-    n3: 'Website visits are GA4 sessions. GA4 has no city data for this site, so paid visits get their city from the campaign name and organic visits have no city.',
+    n2: 'Spend, native leads and clicks come from each ad account (Meta, Google, Snapchat, TikTok, X, OpenAI), split into lead-gen and branding by campaign objective; branding is kept out of spend and CPL and shown in its own column. CRM leads are Odoo\'s own counts by source. City comes from the campaign name; campaigns with no city in the name sit under national.',
+    n3: 'Website visits are GA4 sessions. GA4 has no city data for this site, so paid visits get their city from the campaign name and organic visits have no city. X and OpenAI ad links have no UTM tags, so their visits are the untagged sessions that start on their own landing pages (landingx, landingchatgpt) on days their ads ran; those are taken out of website organic.',
     n4: 'Organic CPL: Meta, TikTok and Snapchat use the branding spend on that platform; website organic uses the organic budget from the Daily tab; partners and PR have no direct spend.',
     n5: 'City tables use the Daily tab, so they match the sheet the team fills in every day.',
     n6: 'Changes (▲▼) and insights compare the selected period with the period chosen in "Compare to" (the same number of days just before it, the same days last month, or custom dates; with custom dates of a different length, totals are compared as they are), and ignore sources with too little volume to judge.',
@@ -84,7 +84,7 @@ const T = {
     vsPrev: 'مقارنة بالفترة السابقة', national: 'كل المدن / وطني', untagged: 'مدفوع آخر (بدون منصة)', brandCol: 'التوعية (خارج الصرف)', cvrCol: 'نسبة التحويل (ليدز CRM ÷ جلسات GA4)', sessions: 'جلسة', cpmCol: 'تكلفة الألف ظهور (CPM)', lctr: 'نسبة النقر على الرابط (النقرات ÷ الظهور)',
     chkTitle: 'فحص البيانات', chkSpend: 'الصرف = الحسابات الإعلانية', chkSplit: 'توليد الليدز + التوعية = إجمالي الحساب', chkCrm: 'ليدز CRM = أودو', chkSheet: 'المدفوع في الشيت اليومي', chkVs: 'مقابل الحسابات',
     chkMore: 'الفحص يوماً بيوم', chkDay: 'اليوم', chkAcc: 'توليد الليدز في الحساب', chkDash: 'صرف اللوحة', chkTot: 'إجمالي الحساب', chkCrmCol: 'CRM: اللوحة / أودو',
-    snapchat: 'سناب شات', google: 'إعلانات جوجل', meta: 'ميتا', tiktok: 'تيك توك',
+    snapchat: 'سناب شات', google: 'إعلانات جوجل', meta: 'ميتا', tiktok: 'تيك توك', x: 'إعلانات إكس', openai: 'إعلانات OpenAI',
     o_web: 'الموقع (عضوي)', o_meta: 'ميتا العضوي', o_tiktok: 'تيك توك العضوي', o_snap: 'سناب العضوي', o_other: 'الشركاء والعلاقات العامة وغيرها',
     waSrc: 'واتساب وإعادة التفعيل',
     allPlat: 'كل المنصات', allCities: 'كل المدن', vCityMix: 'العملاء حسب المدينة', vCityTrend: 'العملاء يومياً حسب المدينة', paceTitle: 'وتيرة العملاء مقابل الهدف لكل مدينة', paceSub: 'المجموع التراكمي للعملاء (الشيت اليومي) مقابل ما يجب أن تصله كل مدينة حتى ذلك اليوم حسب الهدف اليومي في التوقعات. فوق الخط المتقطع = متقدمة. أخضر على الهدف، أصفر ضمن 10%، أحمر متأخرة أكثر من 10%.', paceTgt: 'الهدف حتى اليوم', paceAct: 'العملاء حتى اليوم',
@@ -95,8 +95,8 @@ const T = {
     notes: 'كيف تُحسب الأرقام',
     n1: 'إجمالي العملاء لكل مجموعة (مدفوع، عضوي، واتساب) مطابق للشيت اليومي كما في قسم الأداء. التوزيع حسب المنصة والمصدر من Odoo: كل يوم تُعدل أرقام Odoo لتساوي إجمالي الشيت لتلك المجموعة. عملاء المنصة كما تعلنها كل منصة إعلانية (ميتا = محادثات واتساب).',
     noAds: 'بيانات المنصات الإعلانية غير متاحة حالياً، لذلك وُزع الإنفاق المدفوع على المنصات حسب عملاء CRM. الإجماليات دقيقة، وتكلفة العميل لكل منصة تقديرية حتى تعود بيانات الإعلانات (راجع الملاحظات أسفل الصفحة).',
-    n2: 'الإنفاق والليدز من المنصة والنقرات تأتي من كل حساب إعلاني (ميتا، قوقل، سناب شات، تيك توك)، مقسمة إلى توليد ليدز وتوعية حسب هدف الحملة؛ التوعية خارج الإنفاق وتكلفة الليد وتظهر في عمود خاص. ليدز CRM هي أعداد أودو حسب المصدر. المدينة من اسم الحملة؛ الحملات بلا مدينة تظهر تحت وطني.',
-    n3: 'زيارات الموقع هي جلسات GA4. لا توجد بيانات مدن في GA4 لهذا الموقع، لذلك المدينة للزيارات المدفوعة من اسم الحملة والزيارات العضوية بلا مدينة.',
+    n2: 'الإنفاق والليدز من المنصة والنقرات تأتي من كل حساب إعلاني (ميتا، قوقل، سناب شات، تيك توك، إكس، OpenAI)، مقسمة إلى توليد ليدز وتوعية حسب هدف الحملة؛ التوعية خارج الإنفاق وتكلفة الليد وتظهر في عمود خاص. ليدز CRM هي أعداد أودو حسب المصدر. المدينة من اسم الحملة؛ الحملات بلا مدينة تظهر تحت وطني.',
+    n3: 'زيارات الموقع هي جلسات GA4. لا توجد بيانات مدن في GA4 لهذا الموقع، لذلك المدينة للزيارات المدفوعة من اسم الحملة والزيارات العضوية بلا مدينة. روابط إعلانات إكس وOpenAI بدون UTM، لذلك زياراتها هي الجلسات غير الموسومة التي تبدأ من صفحات الهبوط الخاصة بها (landingx وlandingchatgpt) في أيام تشغيل إعلاناتها، وتُخصم من زيارات الموقع العضوية.',
     n4: 'تكلفة العميل العضوي: ميتا وتيك توك وسناب تستخدم إنفاق العلامة على المنصة نفسها؛ الموقع يستخدم ميزانية العضوي من التبويب اليومي؛ الشركاء والعلاقات العامة بلا إنفاق مباشر.',
     n5: 'جداول المدن من التبويب اليومي لتطابق الشيت الذي يملؤه الفريق يومياً.',
     n6: 'التغيّرات (▲▼) والملاحظات تقارن الفترة المحددة بالفترة المختارة في "قارن مع" (نفس عدد الأيام قبلها مباشرة، أو نفس الأيام من الشهر السابق، أو تواريخ مخصصة؛ إذا اختلف عدد الأيام تُقارن الإجماليات كما هي)، وتتجاهل المصادر ذات الحجم القليل.',
@@ -135,9 +135,12 @@ const CITY = {
   riyadh: ['Riyadh', 'الرياض'], jeddah: ['Jeddah', 'جدة'], mecca: ['Makkah', 'مكة'], taif: ['Taif', 'الطائف'], madina: ['Madinah', 'المدينة'],
   sharqia: ['Eastern Province', 'الشرقية'], asir: ['Asir', 'عسير'], hail: ['Hail', 'حائل'], qassim: ['Qassim', 'القصيم'], kharj: ['Al Kharj', 'الخرج'], yanbu: ['Yanbu', 'ينبع'],
 };
-const PAID = ['snapchat', 'google', 'meta', 'tiktok'];
+const PAID = ['snapchat', 'google', 'meta', 'tiktok', 'x', 'openai'];
+// X and OpenAI run on and off: they always have a row in the paid table, but charts, chips and heat maps show them only when they have data
+const PART_TIME = ['x', 'openai'];
+const live = A => PAID.filter(p => !PART_TIME.includes(p) || (A.paid[p] && (A.paid[p].spend || A.paid[p].crm || A.paid[p].brand)));
 const ORG = ['o_web', 'o_meta', 'o_tiktok', 'o_snap', 'o_other'];
-const COL = { snapchat: '#eda737', google: '#0ca39d', meta: '#1d4a4f', tiktok: '#b54e37', untagged: '#9bb7b9',
+const COL = { snapchat: '#eda737', google: '#0ca39d', meta: '#1d4a4f', tiktok: '#b54e37', x: '#5b6770', openai: '#7a5c99', untagged: '#9bb7b9',
   o_web: '#0ca39d', o_meta: '#1d4a4f', o_tiktok: '#b54e37', o_snap: '#eda737', o_other: '#9bb7b9', wa: '#24595f' };
 const ORG_GA = { o_web: 'web', o_meta: 'meta', o_tiktok: 'tiktok', o_snap: 'snapchat' };       // organic platform -> GA4 platform
 const ORG_BRAND = { o_meta: 'meta', o_tiktok: 'tiktok', o_snap: 'snapchat' };                    // organic platform -> branding spend platform
@@ -216,6 +219,13 @@ function aggregate(ds, from, to) {
       const op = Object.keys(ORG_GA).find(k => ORG_GA[k] === plat) || 'o_web';
       A.org[op].visits += s; (D.org[op] = D.org[op] || { leads: 0, visits: 0 }).visits += s;
     }
+  }
+  // X and OpenAI ads: untagged landing-page sessions (GA4 files them under website organic), only on days that account's ads ran
+  for (const [d, p, s] of ((ds.ads && ds.ads.lp) || [])) {
+    if (d < from || d > to || !(acct[p] && acct[p][d] && acct[p][d].clicks > 0)) continue;
+    const D = day(d);
+    A.paid[p].visits += s; pc(p, '').visits += s; D.paidVisits += s; (D.paid[p] = D.paid[p] || blankP()).visits += s;
+    A.orgVisitsAll -= s; D.orgVisits -= s; A.org.o_web.visits -= s; (D.org.o_web = D.org.o_web || { leads: 0, visits: 0 }).visits -= s;
   }
   // Odoo CRM leads. Group totals follow the Daily sheet (as on Performance): each day, a group's Odoo leads are scaled
   // to the sheet's number for that group, so platforms and sources keep Odoo's mix but add up to the sheet.
@@ -333,6 +343,7 @@ function dataChecks(ds, C, from, to) {
       const a = p === 'untagged' ? null : (C.acct[p][d] || { lg: 0, br: 0 }), dp = C.days[d].paid[p] || blankP();
       const crmO = (C.odooPaid[d] && C.odooPaid[d][p]) || 0, crmD = dp.crm || 0;
       if (p === 'untagged' && !crmO && !crmD) continue;
+      if (PART_TIME.includes(p) && !crmO && !crmD && !a.lg && !a.br) continue;
       const t0 = a && tot[p] ? tot[p][d] : null;
       const fSpend = a && Math.abs((dp.spend || 0) - a.lg) > 1, fSplit = a && t0 != null && Math.abs(a.lg + a.br - t0) > 1, fCrm = Math.round(crmD) !== Math.round(crmO);
       if (fSpend) bad.spend++; if (fSplit) bad.split++; if (fCrm) bad.crm++;
@@ -605,7 +616,7 @@ function render({ ds, from, to, lang, perf, cmp }) {
   // data checks: the table must equal the ad accounts and Odoo, day by day
   const chkHtml = dataChecks(ds, C, from, end);
   // paid by city
-  const cityPlat = ui.cityPlat;
+  const cityPlat = live(C).includes(ui.cityPlat) ? ui.cityPlat : 'all';
   const pcAgg = {}, pcPrev = {};
   const fold = (src, dst) => { for (const x of Object.values(src)) { if (cityPlat !== 'all' && x.p !== cityPlat) continue; const o = dst[x.c] || (dst[x.c] = blankP()); for (const k of Object.keys(o)) o[k] += x[k] || 0; } };
   fold(C.paidCity, pcAgg); fold(P.paidCity, pcPrev);
@@ -647,7 +658,7 @@ function render({ ds, from, to, lang, perf, cmp }) {
   // --- weekly cohorts (last 8 weeks up to the range end)
   const wEnd = weekStart(end), weeks = Array.from({ length: 8 }, (_, i) => addD(wEnd, -7 * (7 - i)));
   const W = aggregate(ds, weeks[0], end);
-  const wk = {}; const srcs = [...PAID, 'o_web', 'o_meta', 'o_tiktok', 'wa'];
+  const wk = {}; const srcs = [...live(W), 'o_web', 'o_meta', 'o_tiktok', 'wa'];
   for (const [d, D] of Object.entries(W.days)) {
     const w = weekStart(d); if (w < weeks[0]) continue;
     const o = wk[w] || (wk[w] = {});
@@ -672,7 +683,8 @@ function render({ ds, from, to, lang, perf, cmp }) {
   const wdRow = (lbl, f, fmt) => `<tr><td>${esc(lbl)}</td>${wd.map(x => `<td>${num(x.n ? fmt(f(x)) : '-')}</td>`).join('')}</tr>`;
   // city x platform CPL heat
   const cities2 = [...new Set(Object.values(C.paidCity).map(x => x.c))].filter(Boolean);
-  const cpAll = PAID.map(p => div(C.paid[p].spend, C.paid[p].crm));
+  const LP = live(C);
+  const cpAll = LP.map(p => div(C.paid[p].spend, C.paid[p].crm));
   const heatCell = (x, ref) => { const v = x ? div(x.spend, x.crm) : null; if (v == null || !ref || !x || x.crm < 5) return `<td>${num(v == null ? '-' : fC(v))}</td>`; const r = v / ref - 1, a = Math.min(1, Math.abs(r) * 2);
     return `<td style="background:${r < 0 ? `rgba(12,163,157,${(0.06 + a * 0.5).toFixed(2)})` : `rgba(181,78,55,${(0.05 + a * 0.4).toFixed(2)})`}">${num(fC(v))}<span class="sub">${num(fN(x.crm))}</span></td>`; };
 
@@ -706,7 +718,7 @@ function render({ ds, from, to, lang, perf, cmp }) {
     <div class="panel" style="margin-top:14px"><div class="tbl-wrap"><table class="mk">${paidHead}<tbody>${paidRows}</tbody><tfoot>${paidRow('total', pt, pp)}</tfoot></table></div></div>
     ${chkHtml}
     <div class="panel trend-panel" style="margin-top:14px">${chips('paidView', [['leads', t('vLeads')], ['cpl', t('vCpl')], ['gap', t('vGap')], ['visits', t('vVisits')]])}<div class="trend-cw"><canvas id="mkPaid"></canvas></div></div>
-    <div class="panel" style="margin-top:14px"><div class="tbl-head">${chips('cityPlat', [['all', t('allPlat')], ...PAID.map(p => [p, pName(p)])])}</div>
+    <div class="panel" style="margin-top:14px"><div class="tbl-head">${chips('cityPlat', [['all', t('allPlat')], ...LP.map(p => [p, pName(p)])])}</div>
       <div class="tbl-wrap"><table class="mk"><thead><tr><th>${t('city')}</th><th>${t('spend')}</th><th>${t('crmLeads')}</th><th>${t('nativeLeads')}</th><th>${t('crmCpl')}</th><th>${t('nativeCpl')}</th><th>${t('paidVisits')}</th><th>${t('cvr')}</th></tr></thead>
       <tbody>${pcRows}</tbody><tfoot><tr><td>${esc(t('total'))}</td><td>${num(fU(pcTot.spend))}</td><td>${num(fN(pcTot.crm))}</td><td>${num(fN(pcTot.native))}</td><td>${num(fC(div(pcTot.spend, pcTot.crm)))}</td><td>${num(fC(div(pcTot.spend, pcTot.native)))}</td><td>${num(fN(pcTot.visits))}</td><td>${num(fP(div(pcTot.crm, pcTot.visits), 2))}</td></tr></tfoot></table></div></div>
   </section>
@@ -758,8 +770,8 @@ function render({ ds, from, to, lang, perf, cmp }) {
         ${wdRow(t('wa') + ': ' + t('crmLeads'), x => x.wa / x.n, v => fN(v))}
         ${wdRow(t('wa') + ': ' + t('cpl'), x => cplOf(x.waS, x.wa), fC)}
       </tbody></table></div></div>
-      <div class="panel"><h3 class="ch" style="padding:16px 18px 0">${t('cityPlatTitle')}</h3><div class="tbl-wrap"><table class="mk cohort"><thead><tr><th>${t('city')}</th>${PAID.map(p => `<th>${esc(pName(p))}</th>`).join('')}</tr></thead><tbody>
-        ${cities2.map(c => `<tr><td>${esc(cityName(c))}</td>${PAID.map((p, i) => heatCell(C.paidCity[p + '|' + c], cpAll[i])).join('')}</tr>`).join('')}
+      <div class="panel"><h3 class="ch" style="padding:16px 18px 0">${t('cityPlatTitle')}</h3><div class="tbl-wrap"><table class="mk cohort"><thead><tr><th>${t('city')}</th>${LP.map(p => `<th>${esc(pName(p))}</th>`).join('')}</tr></thead><tbody>
+        ${cities2.map(c => `<tr><td>${esc(cityName(c))}</td>${LP.map((p, i) => heatCell(C.paidCity[p + '|' + c], cpAll[i])).join('')}</tr>`).join('')}
       </tbody></table></div></div>
     </div>
   </section>
@@ -780,19 +792,19 @@ function render({ ds, from, to, lang, perf, cmp }) {
   const tgtLine = g => (T.has ? [line(t('tgtLine'), ds_.map(d => (T.day[d] ? Math.round(T.day[d][g]) : null)), '#b54e37', 'y', 2, [6, 4])] : []);
   if (ui.paidView === 'cpl') chart('mkPaid', { data: { labels: lbl, datasets: [
       line(t('total'), ds_.map(d => div(G(d).paidSpend, G(d).paidCrm)), '#15373a', 'y', 3),
-      ...PAID.map(p => line(pName(p), ds_.map(d => { const x = G(d).paid[p]; return x ? div(x.spend, x.crm) : null; }), COL[p], 'y', 1.75))] },
+      ...LP.map(p => line(pName(p), ds_.map(d => { const x = G(d).paid[p]; return x ? div(x.spend, x.crm) : null; }), COL[p], 'y', 1.75))] },
     options: { scales: { x: {}, y: { ticks: { callback: v => '$' + fN(v, 2) } } } } });
   else if (ui.paidView === 'gap') chart('mkPaid', { data: { labels: lbl, datasets: [
       bar(t('crmLeads'), ds_.map(d => G(d).paidCrm), '#0ca39d'), bar(t('nativeLeads'), ds_.map(d => G(d).paidNative), 'rgba(237,167,55,.75)'),
       line(t('crmCpl'), ds_.map(d => div(G(d).paidSpend, G(d).paidCrm)), '#1d4a4f', 'y2'), line(t('nativeCpl'), ds_.map(d => div(G(d).paidSpend, G(d).paidNative)), '#eda737', 'y2', 2, [5, 4])] },
     options: { scales: { x: {}, y: { ticks: { callback: v => fN(v) } }, y2: { ticks: { callback: v => '$' + fN(v, 2) } } } } });
   else if (ui.paidView === 'visits') chart('mkPaid', { data: { labels: lbl, datasets: [
-      ...PAID.map(p => bar(pName(p), ds_.map(d => { const x = G(d).paid[p]; return x ? x.visits : 0; }), COL[p], 'v')),
+      ...LP.map(p => bar(pName(p), ds_.map(d => { const x = G(d).paid[p]; return x ? x.visits : 0; }), COL[p], 'v')),
       line(t('cvr'), ds_.map(d => div(G(d).paidCrm, G(d).paidVisits)), '#15373a', 'y2', 2.5)] },
     options: { scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: v => fN(v) } }, y2: { ticks: { callback: v => fP(v, 0) } } },
       plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.dataset.yAxisID === 'y2' ? fP(c.raw, 2) : fN(c.raw)}` } } } } });
   else chart('mkPaid', { data: { labels: lbl, datasets: [
-      ...[...PAID, 'untagged'].map(p => bar(pName(p), ds_.map(d => { const x = G(d).paid[p]; return x ? x.crm : 0; }), COL[p], 'l')),
+      ...[...LP, 'untagged'].map(p => bar(pName(p), ds_.map(d => { const x = G(d).paid[p]; return x ? x.crm : 0; }), COL[p], 'l')),
       ...tgtLine('paid'),
       line(t('crmCpl'), ds_.map(d => div(G(d).paidSpend, G(d).paidCrm)), '#15373a', 'y2', 2.5)] }, plugins: [stackTotals],
     options: { layout: { padding: { top: 16 } }, scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: v => fN(v) } }, y2: { ticks: { callback: v => '$' + fN(v, 2) } } } } });

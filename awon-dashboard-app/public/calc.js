@@ -7,7 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const GROUPS = ['paid', 'organic', 'wa'];
-  const PLATS = ['snapchat', 'meta', 'google', 'tiktok'];
+  const PLATS = ['snapchat', 'meta', 'google', 'tiktok', 'x', 'openai'];
   const LABELS = {
     riyadh: { en: 'Riyadh', ar: 'الرياض' }, jeddah: { en: 'Jeddah', ar: 'جدة' },
     mecca: { en: 'Makkah', ar: 'مكة' }, taif: { en: 'Taif', ar: 'الطائف' },

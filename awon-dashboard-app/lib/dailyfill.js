@@ -31,6 +31,10 @@ const PLATFORMS = {
   meta:     { connector: 'facebook', account: process.env.WINDSOR_META_ACCOUNT || '1219983855612087', objective: 'campaign_objective', leads: 'actions_offsite_conversion_fb_pixel_lead', adset: 'adset_name', region: 'region' },
   snapchat: { connector: 'snapchat', account: process.env.WINDSOR_SNAP_ACCOUNT || 'd73ea452-c58a-44e5-aa37-29e3205fcebe', objective: 'objective', leads: 'conversion_sign_ups', adset: 'ad_squad_name', region: 'region' },
   tiktok:   { connector: 'tiktok', account: process.env.WINDSOR_TIKTOK_ACCOUNT || '7282306257200005121', objective: 'objective_type', leads: 'conversions', adset: 'ad_group_name', region: 'province_name' },
+  // X and OpenAI (ChatGPT) campaigns can cover all cities: lead-gen spend with no city in any name is shared over the cities by
+  // where that channel's own CRM leads came from (last 30 days), so it is not lost from the sheet
+  x:        { connector: 'twitter', account: process.env.WINDSOR_X_ACCOUNT || '18ce55r65qw', objective: 'objective', leads: 'conversion_sign_ups', adset: 'adgroup', shareByLeads: true },
+  openai:   { connector: 'openai_ads', account: process.env.WINDSOR_OPENAI_ACCOUNT || '1317', objective: null, leads: 'conversions', adset: 'ad_group', shareByLeads: true },
 };
 
 // ---------- leads (Odoo) ----------
@@ -55,13 +59,21 @@ async function leadsFor(date) {
 }
 
 // ---------- spend (Windsor) ----------
+// City shares of a channel's own CRM leads over the 30 days up to `date`; equal shares when it has none
+async function leadShares(platform, date) {
+  const f = new Date(date + 'T00:00:00Z'); f.setUTCDate(f.getUTCDate() - 29);
+  const by = {}; let tot = 0;
+  const res = await odoo.readGroup('crm.lead', [...odoo.SCOPE, ...odoo.ksaRange('create_date', f.toISOString().slice(0, 10), date), ['source_id', 'in', odoo.PAID_SOURCES[platform]]], [], ['state_id']);
+  for (const g of res) { const c = cityKey(stateName(g.state_id)); if (!SPLIT_CITIES.includes(c)) continue; by[c] = (by[c] || 0) + g.__count; tot += g.__count; }
+  return { leads: tot, shares: SPLIT_CITIES.map(c => [c, tot ? (by[c] || 0) / tot : 1 / SPLIT_CITIES.length]).filter(x => x[1] > 0) };
+}
 async function spendFor(date) {
   const paid = {}, native = {}, brand = {}, notes = [];
   const add = (o, c, v) => { o[c] = (o[c] || 0) + v; };
   let splitBrand = 0;
-  // The four platforms run in parallel (each one's own queries stay in order)
+  // The platforms run in parallel (each one's own queries stay in order)
   await Promise.all(Object.entries(PLATFORMS).map(async ([name, p]) => {
-    const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', p.objective, 'spend', p.leads], date, date);
+    const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', 'campaign_id', ...(p.objective ? [p.objective] : []), 'spend', p.leads], date, date);
     const cityless = [];
     for (const r of rows) {
       const sp = (Number(r.spend) || 0) * FX, ld = Number(r[p.leads]) || 0;
@@ -69,7 +81,7 @@ async function spendFor(date) {
       const lg = windsor.isLeadgen(name, r[p.objective], r.campaign);
       const c = cityFromText(r.campaign);
       if (c) { if (lg) { add(paid, c, sp); add(native, c, ld); } else add(brand, c, sp); }
-      else cityless.push({ campaign: String(r.campaign || ''), id: String(r.campaign_id || ''), lg, sp });
+      else cityless.push({ campaign: String(r.campaign || ''), id: String(r.campaign_id || ''), lg, sp, ld });
     }
     if (!cityless.some(x => x.sp)) return;
     // Campaigns without a city: use the ad group / ad set / ad squad names
@@ -78,15 +90,21 @@ async function spendFor(date) {
     const same = (x, cl) => (cl.id && x.campaign_id ? String(x.campaign_id) === cl.id : String(x.campaign || '') === cl.campaign);
     for (const cl of cityless) {
       if (!cl.sp) continue;
-      let left = cl.sp;
+      let left = cl.sp, leftLd = cl.ld;
       for (const s of sets) {
         if (!same(s, cl)) continue;
         const sp = (Number(s.spend) || 0) * FX, ld = Number(s[p.leads]) || 0, c = cityFromText(s[p.adset]);
         if (!c || (!sp && !ld)) continue;
         if (cl.lg) { add(paid, c, sp); add(native, c, ld); } else add(brand, c, sp);
-        left -= sp;
+        left -= sp; leftLd -= ld;
       }
       if (left < 0.01) continue;
+      if (cl.lg && p.shareByLeads) {
+        const { leads: n, shares } = await leadShares(name, date);
+        for (const [c, f] of shares) { add(paid, c, left * f); add(native, c, Math.max(0, leftLd) * f); }
+        notes.push(`${name} "${cl.campaign}": $${r2(left)} lead-gen spend with no city, shared ${n ? `by the channel's ${n} CRM leads of the last 30 days` : 'equally over 7 cities'}`);
+        continue;
+      }
       if (cl.lg) { notes.push(`${name} "${cl.campaign}": $${r2(left)} lead-gen spend with no city, left out of paid spend`); continue; }
       if (name === 'meta' && /profile.?visits/i.test(cl.campaign) && p.region) {
         // Meta Profile Visits: by Meta region; Makkah region goes to Jeddah

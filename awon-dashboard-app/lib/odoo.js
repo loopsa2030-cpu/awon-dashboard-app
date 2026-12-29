@@ -59,7 +59,9 @@ const PAID_SOURCES = {
   snapchat: [459, 801, 622],
   tiktok: [443, 800, 624],
   meta: [458, 802, 799, 625, 623, 4],
-  other: [768, 549, 5, 704, 591, 737, 717, 707, 745, 752, 756, 535, 718, 683, 798, 791, 792],   // paid, no platform
+  x: [549, 5],            // landingx, Twitter
+  openai: [768, 823],     // landingchatgpt, landingchatgpt2 (ChatGPT ads)
+  other: [704, 591, 737, 717, 707, 745, 752, 756, 535, 718, 683, 798, 791, 792],   // paid, no platform
 };
 // Never paid: plain WhatsApp, paid-whatsapp, c4c and these campaign sources
 const NOT_PAID_SOURCES = [427, 770, 769, 806, 807, 808, 809, 810, 793, 797, 803, 749, 750, 758, 767];
@@ -73,6 +75,8 @@ function classify(src) {
   if (/^(fb|ig|th|an)$/.test(s.trim())) platform = 'meta';   // Meta ads tagged by placement (utm_source fb/ig/th/an), live since 8 Nov 2026
   else if (/landinggoogle|google/.test(s)) platform = 'google';
   else if (/landingsnap|snapchat/.test(s)) platform = 'snapchat';
+  else if (/landingchatgpt/.test(s)) platform = 'openai';
+  else if (/landingx(?![a-z])|^twitter$/.test(s)) platform = 'x';
   else if (/landingmeta|facebook|instagram/.test(s) && !/organic/.test(s)) platform = 'meta';
   else if (/landingtiktok/.test(s) || (/tiktok/.test(s) && !/organic/.test(s) && !/whatsapp/.test(s))) platform = 'tiktok';
   let group = 'organic';

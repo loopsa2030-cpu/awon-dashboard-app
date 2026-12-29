@@ -87,6 +87,8 @@ function gaPlatform(kind, source) {
   if (/snap/.test(s)) return 'snapchat';
   if (/tiktok/.test(s)) return 'tiktok';
   if (/facebook|instagram|^ig$|^fb$|^an$|^th$|^wa$|meta|^m\.facebook|^l\.facebook|^lm\.facebook/.test(s)) return 'meta';
+  if (kind === 'paid' && /chatgpt|openai/.test(s)) return 'openai';
+  if (kind === 'paid' && /twitter|^t\.co$|^x$|^x\.com$/.test(s)) return 'x';
   if (/google|adwords|bing|yahoo|duckduckgo|ecosia/.test(s)) return kind === 'paid' ? 'google' : 'web';
   return kind === 'paid' ? 'other' : 'web';
 }
