@@ -3,8 +3,9 @@
 import { next } from '@vercel/functions';
 
 // api/fill-daily is left out: it checks its own CRON_SECRET (Vercel Cron cannot send the dashboard password).
+// api/unify is left out: same CRON_SECRET check.
 // api/mcp is left out: the Odoo MCP connector checks its own ODOO_MCP_TOKEN in the URL.
-export const config = { matcher: '/((?!favicon|_vercel|api/fill-daily|api/mcp).*)' };
+export const config = { matcher: '/((?!favicon|_vercel|api/fill-daily|api/unify|api/mcp).*)' };
 
 export default function middleware(request) {
   const url = new URL(request.url);

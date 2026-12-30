@@ -19,6 +19,7 @@ async function loadMonths(from, to) {
   const [mtd, fc] = await Promise.all([google.workbook('mtd'), google.workbook('forecast')]);
   const out = {};
   const notes = [];
+  await mtd.load(monthsBetween(from, to).flatMap(spec => [findTab(mtd.sheetNames, { ...spec, kind: 'daily' }), key(spec) >= '2026-10' ? findTab(mtd.sheetNames, { ...spec, kind: 'mtd' }) : null]).filter(Boolean));
   for (const spec of monthsBetween(from, to)) {
     const k = key(spec);
     const dTab = findTab(mtd.sheetNames, { ...spec, kind: 'daily' });

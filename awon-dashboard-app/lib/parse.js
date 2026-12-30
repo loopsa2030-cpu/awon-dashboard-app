@@ -11,7 +11,7 @@ const MON3 = MONTHS.map(m => m.slice(0, 3));
 function tabMatches(name, { year, month, kind }) {
   const n = norm(name);
   if (!n.includes(String(year))) return false;
-  if (n.includes('sutra') || n.includes('cash4') || n.includes('c4c') || n.includes('copy of') || n.includes('نسخة')) return false;
+  if (n.includes('sutra') || n.includes('cash4') || n.includes('c4c') || n.includes('copy of') || n.includes('نسخة') || n.startsWith('old ')) return false;
   const full = MONTHS[month - 1], short = MON3[month - 1];
   const hasMonth = new RegExp(`(^|[^a-z])(${full}|${short})([^a-z]|$)`).test(n);
   if (!hasMonth) return false;
@@ -30,6 +30,9 @@ function findTab(sheetNames, spec) {
     hits.sort((a, b) => ver(b) - ver(a) || a.trim().length - b.trim().length);
   }
   if (spec.kind === 'daily') {
+    // Every month has one tab in the current layout, "Awon <Month> <Year> (Daily)"; the older version of the month stays as a record
+    const current = hits.find(h => /^awon [a-z]+ \d{4} \(daily\)$/i.test(h.trim()));
+    if (current) return current;
     const exact = hits.filter(h => !/^(mar|ram)\s/i.test(h.trim()));
     if (exact.length) return exact[0];
   }

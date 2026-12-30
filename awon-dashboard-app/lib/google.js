@@ -42,6 +42,7 @@ async function modifiedTime(fileId) {
 
 // Returns { sheetNames, read(tabNames) -> {name: worksheet}, modified }
 async function workbook(which) {
+  if (which === 'mtd') return mtdBook();
   const [id, exportXlsx] = FILES[which];
   const hit = cache.get(which);
   if (hit && Date.now() - hit.at < TTL) return hit.value;
@@ -62,6 +63,30 @@ async function workbook(which) {
     },
   };
   cache.set(which, { at: Date.now(), value });
+  return value;
+}
+
+// The MTD workbook is read tab by tab through the Sheets API: as one .xlsx it comes close to Google's 10 MB export limit.
+// Same shape as workbook(), except that tabs have to be fetched with `await load(tabs)` before read(tabs).
+async function mtdBook() {
+  const hit = cache.get('mtd');
+  if (hit && Date.now() - hit.at < TTL) return hit.value;
+  const meta = await modifiedTime(MTD_FILE_ID);
+  if (hit && hit.value.modified === meta.modifiedTime) { hit.at = Date.now(); return hit.value; }
+  const names = await sheet.titles(MTD_FILE_ID), tabCache = {};
+  const value = {
+    modified: meta.modifiedTime, fileName: meta.name, sheetNames: names,
+    async load(tabs) {
+      const need = [...new Set(tabs)].filter(t => t && !tabCache[t]);
+      for (let i = 0; i < need.length; i += 8) {
+        const part = need.slice(i, i + 8);
+        const d = await sheetsCall(MTD_FILE_ID, `/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&${part.map(t => 'ranges=' + rng(`'${t.replace(/'/g, "''")}'`)).join('&')}`);
+        part.forEach((t, j) => { tabCache[t] = XLSX.utils.aoa_to_sheet((d.valueRanges[j].values || [[]]).map(r => r.map(v => (v === '' ? null : v)))); });
+      }
+    },
+    read(tabs) { return Object.fromEntries(tabs.filter(Boolean).map(t => [t, tabCache[t]])); },
+  };
+  cache.set('mtd', { at: Date.now(), value });
   return value;
 }
 
@@ -99,6 +124,7 @@ const sheet = {
   // FORMATTED_VALUE keeps dates as the team typed them (d/m/yyyy); UNFORMATTED gives numbers
   get: (id, range, render = 'UNFORMATTED_VALUE') => sheetsCall(id, `/values/${rng(range)}?valueRenderOption=${render}`).then(d => d.values || []),
   // data: [{ range: "'Tab'!F13", values: [[123.45]] }, ...]
+  raw: (id, path, method, data) => sheetsWrite(id, path, method, data),   // structure and formats (lib/unify.js)
   batchUpdate: (id, data) => sheetsWrite(id, '/values:batchUpdate', 'POST', { valueInputOption: 'RAW', data }),
 };
 
