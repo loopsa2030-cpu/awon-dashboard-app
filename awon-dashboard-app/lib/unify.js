@@ -73,6 +73,7 @@ async function month(ym, titles) {
     let n = 0, sheet = 0, same = 0; const dd = [];
     for (const d of days) {
       const o = p[d] || {}, tot = Object.values(o).reduce((a, b) => a + b, 0);
+      if (ym >= '2026-08' && friday(d) && !has(d, 'pickups')) continue;   // complete months: the team leaves Fridays empty
       if (has(d, 'pickups')) { sheet += rec.sum(d, 'pickups'); same += tot; continue; }
       let any = false; for (const [c, v] of Object.entries(o)) if (v && (H.CITIES.includes(c) || c === 'hail')) { set(d, c, 'pickups', v); n += v; any = true; }
       if (any) dd.push(+d.slice(8));
