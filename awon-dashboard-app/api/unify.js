@@ -1,5 +1,5 @@
 // One-off (repeatable) job: rebuilds the old months of the MTD workbook in the current layout (lib/unify.js).
-// ?key=<CRON_SECRET>&from=YYYY-MM&to=YYYY-MM  (default all months)   &dry=1 only reads and reports   &status=1 only rebuilds "Data status"
+// ?key=<CRON_SECRET>&from=YYYY-MM&to=YYYY-MM  (default all months)   &dry=1 only reads and reports   &status=1 only rebuilds "Data status"   &force=1 rebuilds a month that already has its new tab
 // Works newest month first and hands over to a new run before the time limit; each month's result is logged.
 const U = require('../lib/unify');
 const send = (res, s, b) => { res.statusCode = s; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(b)); };
@@ -19,6 +19,8 @@ module.exports = async (req, res) => {
     if (!dry && await U.decorateTemplate(meta)) meta = await U.sheetsMeta();
     if (q.get('status') !== '1') for (const ym of U.months(from, to).reverse()) {
       if (Date.now() - t0 > 170000) { await kick(`from=${from}&to=${ym}${dry ? '&dry=1' : ''}${q.get('all') ? '&all=1' : ''}`); return send(res, 200, { out, continuesAt: ym }); }
+      // The teams type into these tabs: an existing one is only rebuilt with force=1 (that drops what they added)
+      if (!dry && q.get('force') !== '1' && meta.some(x => x.sheetId === U.sheetId(ym))) { out.push({ ym, skipped: 'already there' }); continue; }
       try {
         const M = await U.month(ym, meta.map(x => x.title));
         const r = { ym, before: M.before, after: M.after, fills: M.fills, month: M.rec.month, info: M.info };

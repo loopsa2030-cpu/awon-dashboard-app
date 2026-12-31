@@ -124,6 +124,7 @@ async function month(ym, titles) {
   if (lost.length) info.push(`Recorded only as day totals, without cities: ${lost.join(', ')}.`);
   if (part('spend') || part('paid')) info.push('On some days the cities do not add up to the day total: the total row holds the official figure.');
   if ((H.LAYOUT[ym] || {}).scale) info.push('City paid spend is the team\'s marketing spend per city, scaled to the day\'s paid spend.');
+  if (ym === '2026-03') info.push('Makkah\'s weights are inside Jeddah: the drivers\' tab did not separate them.');
   if (rec.combined) info.push('Jeddah includes Makkah where the old tab had one row for both.');
   if (ym === '2025-06') info.push('Pickups and weights are known only as month totals per city (rows 4-11).');
   if (H.SPREAD[ym]) info.push(`Paid spend of ${H.SPREAD[ym].map(x => x.join('-')).join(' and ')} was spread evenly over the days by the team.`);
@@ -190,6 +191,7 @@ function buildCells(M) {
     }));
     if (early && H.CITIES.some(c => D[c] && D[c].weight)) own.forEach((o, j) => { if (!(D[cities[j]] && D[cities[j]].weight)) o.weight = 0; });        // cities without a crew that day
     if (early && H.CITIES.some(c => D[c] && D[c].pickups)) own.forEach((o, j) => { if (!(D[cities[j]] && D[cities[j]].pickups)) o.pickups = 0; });
+    if (ym === '2026-03') own[H.CITIES.indexOf('mecca')].weight = 0;   // the drivers' tab of March lists Makkah's drivers under Jeddah
     const h = helpers(s, { own, brandChecked: rec.brandChecked.has(d), noWa: ym < '2024-11' });
     h.cities.forEach((o, j) => put(s + j, o)); put(t, h.total);
     for (const x of rec.notes[d] || []) (notes['F' + t] = notes['F' + t] || []).push(x);
