@@ -14,7 +14,7 @@ const { leadsFor, pickupsFor, PLATFORMS } = require('./dailyfill');
 
 const ID = process.env.MTD_SHEET_ID || google.MTD_FILE_ID;
 const TEMPLATE = 'Awon December 2026 (Daily)';
-const FIRST = '2024-01', LAST = '2026-11', ODOO_FROM = '2026-03', CHANNELS_FULL = '2025-09';
+const FIRST = '2024-01', LAST = '2026-11', ODOO_FROM = '2026-03';
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const label = ym => `${NAMES[+ym.slice(5) - 1]} ${ym.slice(0, 4)}`;
 const title = ym => `Awon ${label(ym)} (Daily)`;
@@ -35,14 +35,17 @@ const F = v => (Number.isInteger(v) ? String(v) : `${Math.round(v * 100)}/100`);
 // ---------- ad accounts ----------
 // Campaigns of other brands that ran in the same accounts. ("Ghaith" is Awon's own campaign name of 2024: the team counted it.)
 const OTHER = /c4c|cash ?4|sutra|gento|^\s*loop\b|^\s*pp\b/i;
+// TikTok ran in an older account, billed in SAR, until 8 Sep 2025 (connected to Windsor on 31 Dec 2026)
+const OLD_TIKTOK = { account: '7215110791673282561', until: '2025-09', fx: 1 / 3.75 };
 async function channelSpend(ym) {
   const ds = H.daysOf(ym), out = Object.fromEntries(ds.map(d => [d, { paid: {}, brand: {} }])), seen = {};
-  await Promise.all(['google', 'meta', 'snapchat', 'tiktok'].map(async name => {
-    const p = PLATFORMS[name];
-    const rows = await windsor.query(p.connector, p.account, ['date', 'campaign', p.objective, 'spend'], ds[0], ds[ds.length - 1], [['spend', 'gt', 0]]);
+  const from = [['google'], ['meta'], ['snapchat'], ['tiktok'], ...(ym <= OLD_TIKTOK.until ? [['tiktok', OLD_TIKTOK]] : [])];
+  await Promise.all(from.map(async ([name, alt]) => {
+    const p = PLATFORMS[name], fx = alt ? alt.fx : 1;
+    const rows = await windsor.query(p.connector, alt ? alt.account : p.account, ['date', 'campaign', p.objective, 'spend'], ds[0], ds[ds.length - 1], [['spend', 'gt', 0]]);
     for (const r of rows) {
-      const d = String(r.date).slice(0, 10), sp = Number(r.spend) || 0; if (!sp || !out[d] || OTHER.test(r.campaign || '')) continue;
-      seen[name] = (seen[name] || 0) + sp;
+      const d = String(r.date).slice(0, 10), sp = (Number(r.spend) || 0) * fx; if (!sp || !out[d] || OTHER.test(r.campaign || '')) continue;
+      const sk = alt ? 'tiktokOld' : name; seen[sk] = (seen[sk] || 0) + sp;
       const o = out[d][windsor.isLeadgen(name, r[p.objective], r.campaign) ? 'paid' : 'brand'], c = H.city(cityFromText(r.campaign)) || '';
       o[c] = (o[c] || 0) + sp;
     }
@@ -92,6 +95,7 @@ async function month(ym, titles) {
   const noSpend = days.filter(d => !has(d, 'spend')), noBrand = days.filter(d => !has(d, 'brand'));
   if (noSpend.length || (noBrand.length && ym < '2026-07')) {
     const S = await channelSpend(ym);
+    rec.patch = { spend: noSpend, brand: ym < '2026-07' ? noBrand : [] };
     const active = H.CITIES.filter(c => c !== 'qassim' && (rec.cities.has(c)));
     if (!active.length) for (const d of days) for (const o of [S.days[d].paid, S.days[d].brand]) for (const c of Object.keys(o)) if (c && !active.includes(c)) active.push(c);
     let sp = 0, br = 0;
@@ -99,7 +103,7 @@ async function month(ym, titles) {
       const o = S.days[d].paid, tot = r2(Object.values(o).reduce((a, b) => a + b, 0)); if (!tot) continue;
       for (const [c, v] of Object.entries(o)) if (c) set(d, c, 'spend', r2(v));
       if (o['']) rec.days[d].total.spend = tot;
-      sp += tot; note(d, 'spend', `From the ad accounts${ym < CHANNELS_FULL ? ' that are connected (Google, Meta, Snapchat). TikTok ran in another account at the time, so this can be too low' : ''}.`);
+      sp += tot; note(d, 'spend', 'From the ad accounts.');
     }
     if (noBrand.length && ym < '2026-07') for (const d of noBrand) {
       const o = S.days[d].brand; rec.brandChecked.add(d);
@@ -107,7 +111,7 @@ async function month(ym, titles) {
       for (const c of new Set([...active, ...Object.keys(o).filter(Boolean)])) { const v = r2((o[c] || 0) + (active.includes(c) ? share : 0)); if (v) { set(d, c, 'brand', v); br += v; } }
     }
     fills.spend = { days: noSpend.length, total: r2(sp) }; fills.brand = { days: noBrand.length, total: r2(br) }; fills.seen = Object.fromEntries(Object.entries(S.seen).map(([k, v]) => [k, Math.round(v)]));
-    if (noSpend.length && ym !== '2026-06') info.push(`Paid spend of ${noSpend.length === days.length ? 'the whole month' : 'day ' + noSpend.map(d => +d.slice(8)).join(', ')} from the ad accounts${ym < CHANNELS_FULL ? '; TikTok ran in an account that is not connected, so it can be too low' : ''}.`);
+    if (noSpend.length && ym !== '2026-06') info.push(`Paid spend of ${noSpend.length === days.length ? 'the whole month' : 'day ' + noSpend.map(d => +d.slice(8)).join(', ')} from the ad accounts.`);
     if (noBrand.length > 10) info.push('Organic spend is the branding campaigns of the connected ad accounts.');
   }
 
@@ -246,6 +250,19 @@ async function writeMonth(M, meta) {
   await batch(req);
 }
 
+// Rewrites only the paid and organic spend this job filled from the ad accounts (days the old tab had none), in a tab that exists
+async function patchSpend(M) {
+  const { ym, rec } = M, sid = sheetId(ym), { cells, notes } = buildCells(M), days = H.daysOf(ym), req = [];
+  for (const [k, c] of [['spend', 'F'], ['brand', 'L']]) for (const d of (rec.patch || {})[k] || []) {
+    const s = 13 + 9 * days.indexOf(d), j = colIdx(c);
+    req.push({ updateCells: { start: { sheetId: sid, rowIndex: s - 1, columnIndex: j }, rows: rowsOf(cells, notes, s, s + 8, j, j), fields: 'userEnteredValue,note' } });
+  }
+  if (!req.length) return 0;
+  req.push({ updateCells: { start: { sheetId: sid, rowIndex: 1, columnIndex: 40 }, rows: [{ values: [val(cells.AO2)] }], fields: 'userEnteredValue' } });
+  await batch(req);
+  return req.length - 1;
+}
+
 // ---------- "Data status" ----------
 const METRIC = [['Paid spend', 'AR', 'none'], ['Organic spend', 'AS', 'none'], ['Paid leads', 'AU', 'none'], ['Organic leads', 'AV', 'none'], ['WA leads', 'AW', 'none'], ['Pickups', 'AX', 'pickups'], ['WA spend', 'AT', 'marketing'], ['Weights', 'AY', 'logistics']];
 const WHO = ['Claude: ad accounts', 'Claude: ad accounts', 'Claude: Odoo (from March 2026)', 'Claude: Odoo (from March 2026)', 'Claude: Odoo (from March 2026)', 'Claude: Odoo (before March 2026: logistics)', 'Marketing team', 'Logistics team'];
@@ -282,4 +299,4 @@ async function check(M) {
   return { ok: !bad.length && !errors.length, bad, errors, open };
 }
 
-module.exports = { month, months, sheetsMeta, decorateTemplate, writeMonth, writeStatus, check, buildCells, title, sheetId, FIRST, LAST, H };
+module.exports = { patchSpend, month, months, sheetsMeta, decorateTemplate, writeMonth, writeStatus, check, buildCells, title, sheetId, FIRST, LAST, H };
