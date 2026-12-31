@@ -18,6 +18,14 @@ module.exports = async (req, res) => {
   try {
     let meta = await U.sheetsMeta();
     if (!dry && await U.decorateTemplate(meta)) meta = await U.sheetsMeta();
+    // &new=YYYY-MM creates that month's empty tab with the forecast's targets, then rebuilds "Data status"
+    if (ok(q.get('new'))) {
+      const ym = q.get('new');
+      if (meta.some(x => x.title === U.title(ym))) return send(res, 200, { ym, skipped: 'already there' });
+      const M = await U.newMonth(ym), r = { ym, before: M.before, after: M.after, fills: M.fills, info: [] };
+      if (!dry) { await U.writeMonth(M, meta); r.check = await U.check(M); await U.writeStatus(await U.sheetsMeta()); }
+      console.log('unify ' + JSON.stringify(r)); return send(res, 200, r);
+    }
     if (q.get('status') !== '1') for (const ym of U.months(from, to).reverse()) {
       if (Date.now() - t0 > 170000) { await kick(`from=${from}&to=${ym}${dry ? '&dry=1' : ''}${q.get('all') ? '&all=1' : ''}${q.get('patch') ? '&patch=1' : ''}`); return send(res, 200, { out, continuesAt: ym }); }
       // The teams type into these tabs: an existing one is only rebuilt with force=1 (that drops what they added)

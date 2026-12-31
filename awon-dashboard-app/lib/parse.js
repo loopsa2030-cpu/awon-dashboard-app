@@ -12,6 +12,7 @@ function tabMatches(name, { year, month, kind }) {
   const n = norm(name);
   if (!n.includes(String(year))) return false;
   if (n.includes('sutra') || n.includes('cash4') || n.includes('c4c') || n.includes('copy of') || n.includes('نسخة') || n.startsWith('old ')) return false;
+  if (/awonk|\buae\b/.test(n)) return false;   // Awonk (UAE) has its own tabs in the same workbooks
   const full = MONTHS[month - 1], short = MON3[month - 1];
   const hasMonth = new RegExp(`(^|[^a-z])(${full}|${short})([^a-z]|$)`).test(n);
   if (!hasMonth) return false;

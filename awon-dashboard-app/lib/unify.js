@@ -10,6 +10,7 @@ const odoo = require('./odoo');
 const windsor = require('./windsor');
 const H = require('./mtdhistory');
 const { cityFromText } = require('./cities');
+const { findTab, parseForecast } = require('./parse');
 const { leadsFor, pickupsFor, PLATFORMS } = require('./dailyfill');
 
 const ID = process.env.MTD_SHEET_ID || google.MTD_FILE_ID;
@@ -21,6 +22,8 @@ const title = ym => `Awon ${label(ym)} (Daily)`;
 const sheetId = ym => 700000000 + Number(ym.replace('-', ''));
 const STATUS_ID = 700000001;
 const LABELS = { riyadh: 'Riyadh', jeddah: 'Jeddah', mecca: 'Mecca', taif: 'Taif', madina: 'Medinah', sharqia: 'Sharqia', asir: 'Asir', qassim: 'Qassim', hail: 'Hail' };
+// Paid spend and native CPL taken from the ad accounts instead of the team's figures, which were 9-14% lower (user's decision, 31 Dec 2026)
+const USE_CHANNELS = new Set(['2025-07', '2025-08', '2025-09', '2025-10']);
 const HOLIDAYS = new Set(['2024-04-10', '2024-06-15', '2024-06-16', '2024-09-23', '2025-03-30', '2025-06-07', '2025-09-23']);
 const CLR = { marketing: '#FFD966', logistics: '#9FC5E8', pickups: '#D5A6E6', none: '#F4B6B6' };
 const rgb = h => ({ red: parseInt(h.slice(1, 3), 16) / 255, green: parseInt(h.slice(3, 5), 16) / 255, blue: parseInt(h.slice(5, 7), 16) / 255 });
@@ -38,16 +41,17 @@ const OTHER = /c4c|cash ?4|sutra|gento|^\s*loop\b|^\s*pp\b/i;
 // TikTok ran in an older account, billed in SAR, until 8 Sep 2025 (connected to Windsor on 31 Dec 2026)
 const OLD_TIKTOK = { account: '7215110791673282561', until: '2025-09', fx: 1 / 3.75 };
 async function channelSpend(ym) {
-  const ds = H.daysOf(ym), out = Object.fromEntries(ds.map(d => [d, { paid: {}, brand: {} }])), seen = {};
+  const ds = H.daysOf(ym), out = Object.fromEntries(ds.map(d => [d, { paid: {}, brand: {}, leads: {} }])), seen = {};
   const from = [['google'], ['meta'], ['snapchat'], ['tiktok'], ...(ym <= OLD_TIKTOK.until ? [['tiktok', OLD_TIKTOK]] : [])];
   await Promise.all(from.map(async ([name, alt]) => {
     const p = PLATFORMS[name], fx = alt ? alt.fx : 1;
-    const rows = await windsor.query(p.connector, alt ? alt.account : p.account, ['date', 'campaign', p.objective, 'spend'], ds[0], ds[ds.length - 1], [['spend', 'gt', 0]]);
+    const rows = await windsor.query(p.connector, alt ? alt.account : p.account, ['date', 'campaign', p.objective, 'spend', p.leads], ds[0], ds[ds.length - 1], [['spend', 'gt', 0]]);
     for (const r of rows) {
       const d = String(r.date).slice(0, 10), sp = (Number(r.spend) || 0) * fx; if (!sp || !out[d] || OTHER.test(r.campaign || '')) continue;
       const sk = alt ? 'tiktokOld' : name; seen[sk] = (seen[sk] || 0) + sp;
-      const o = out[d][windsor.isLeadgen(name, r[p.objective], r.campaign) ? 'paid' : 'brand'], c = H.city(cityFromText(r.campaign)) || '';
+      const lg = windsor.isLeadgen(name, r[p.objective], r.campaign), o = out[d][lg ? 'paid' : 'brand'], c = H.city(cityFromText(r.campaign)) || '';
       o[c] = (o[c] || 0) + sp;
+      if (lg) out[d].leads[c] = (out[d].leads[c] || 0) + (Number(r[p.leads]) || 0);
     }
   }));
   return { days: out, seen };
@@ -69,6 +73,9 @@ async function month(ym, titles) {
   const note = (d, k, t) => { rec.cellNotes = rec.cellNotes || {}; (rec.cellNotes[`${d}|${k}`] = rec.cellNotes[`${d}|${k}`] || []).push(t); };
   const set = (d, c, k, v) => { rec.days[d][c] = rec.days[d][c] || {}; rec.days[d][c][k] = v; if (v) rec.cities.add(c); };
   rec.brandChecked = new Set();
+
+  const swap = USE_CHANNELS.has(ym);
+  if (swap) { for (const d of days) { for (const c of [...H.CITIES, 'hail']) if (rec.days[d][c]) { delete rec.days[d][c].spend; delete rec.days[d][c].cplN; } delete rec.days[d].total.spend; } rec.notes = {}; }
 
   // Odoo: pickups for days without any (Odoo holds Awon's pickups since March 2026), paid leads for 28-30 June 2026
   if (ym >= ODOO_FROM) {
@@ -95,13 +102,13 @@ async function month(ym, titles) {
   const noSpend = days.filter(d => !has(d, 'spend')), noBrand = days.filter(d => !has(d, 'brand'));
   if (noSpend.length || (noBrand.length && ym < '2026-07')) {
     const S = await channelSpend(ym);
-    rec.patch = { spend: noSpend, brand: ym < '2026-07' ? noBrand : [] };
+    rec.patch = { spend: noSpend, cplN: swap ? days : [], brand: ym < '2026-07' ? noBrand : [] };
     const active = H.CITIES.filter(c => c !== 'qassim' && (rec.cities.has(c)));
     if (!active.length) for (const d of days) for (const o of [S.days[d].paid, S.days[d].brand]) for (const c of Object.keys(o)) if (c && !active.includes(c)) active.push(c);
     let sp = 0, br = 0;
     for (const d of noSpend) {
       const o = S.days[d].paid, tot = r2(Object.values(o).reduce((a, b) => a + b, 0)); if (!tot) continue;
-      for (const [c, v] of Object.entries(o)) if (c) set(d, c, 'spend', r2(v));
+      for (const [c, v] of Object.entries(o)) if (c) { set(d, c, 'spend', r2(v)); if (swap && v && S.days[d].leads[c]) set(d, c, 'cplN', r2(v / S.days[d].leads[c])); }
       if (o['']) rec.days[d].total.spend = tot;
       sp += tot; note(d, 'spend', 'From the ad accounts.');
     }
@@ -111,7 +118,7 @@ async function month(ym, titles) {
       for (const c of new Set([...active, ...Object.keys(o).filter(Boolean)])) { const v = r2((o[c] || 0) + (active.includes(c) ? share : 0)); if (v) { set(d, c, 'brand', v); br += v; } }
     }
     fills.spend = { days: noSpend.length, total: r2(sp) }; fills.brand = { days: noBrand.length, total: r2(br) }; fills.seen = Object.fromEntries(Object.entries(S.seen).map(([k, v]) => [k, Math.round(v)]));
-    if (noSpend.length && ym !== '2026-06') info.push(`Paid spend of ${noSpend.length === days.length ? 'the whole month' : 'day ' + noSpend.map(d => +d.slice(8)).join(', ')} from the ad accounts.`);
+    if (noSpend.length && ym !== '2026-06') info.push(`Paid spend of ${noSpend.length === days.length ? 'the whole month' : 'day ' + noSpend.map(d => +d.slice(8)).join(', ')} from the ad accounts${swap ? ', replacing lower figures typed at the time' : ''}.`);
     if (noBrand.length > 10) info.push('Organic spend is the branding campaigns of the connected ad accounts.');
   }
 
@@ -131,7 +138,7 @@ async function month(ym, titles) {
   if (ym === '2026-03') info.push('Makkah\'s weights are inside Jeddah: the drivers\' tab did not separate them.');
   if (rec.combined) info.push('Jeddah includes Makkah where the old tab had one row for both.');
   if (ym === '2025-06') info.push('Pickups and weights are known only as month totals per city (rows 4-11).');
-  if (H.SPREAD[ym]) info.push(`Paid spend of ${H.SPREAD[ym].map(x => x.join('-')).join(' and ')} was spread evenly over the days by the team.`);
+  if (H.SPREAD[ym] && !swap) info.push(`Paid spend of ${H.SPREAD[ym].map(x => x.join('-')).join(' and ')} was spread evenly over the days by the team.`);
   for (const [k, t] of [['onGround', 'on-ground'], ['affiliate', 'affiliate']]) if (rec.extra[k] > 1) info.push(`${Math.round(rec.extra[k])} ${t} leads stay in the old tab (no column in this layout).`);
   if (ym < '2024-05') info.push('No tab existed for this month: leads, pickups and weights are not in the workbook or in Odoo.');
   return { ym, rec, before, after: H.totals(rec), fills, info };
@@ -201,6 +208,7 @@ function buildCells(M) {
     for (const x of rec.notes[d] || []) (notes['F' + t] = notes['F' + t] || []).push(x);
     for (const [k, a] of Object.entries(rec.cellNotes || {})) { const [dd, m] = k.split('|'); if (dd === d) { const L = Object.keys(IN).find(z => IN[z] === m); (notes[L + t] = notes[L + t] || []).push(...a); } }
   });
+  Object.assign(cells, M.extra || {});
   KEY.forEach(([txt], i) => { cells['AK' + (4 + i)] = txt; });
   return { cells, notes, last };
 }
@@ -235,13 +243,26 @@ async function decorateTemplate(meta) {
 }
 const sheetsMeta = () => google.sheet.raw(ID, '?fields=sheets.properties(sheetId,title,index,gridProperties)', 'GET').then(d => d.sheets.map(s => s.properties));
 
+// A new month: empty blocks, and the forecast's targets on the 1st (the nightly fill copies them on from there)
+async function newMonth(ym) {
+  const rec = H.readMonth(ym, {}), [y, m] = ym.split('-').map(Number), days = H.daysOf(ym);
+  rec.brandChecked = new Set();
+  const wb = await google.workbook('forecast'), tab = findTab(wb.sheetNames, { year: y, month: m, kind: 'forecast' });
+  if (!tab) throw new Error(`No Awon forecast tab for ${ym}`);
+  const f = parseForecast(wb.read([tab])[tab]), D = rec.days[days[0]], day = v => Math.round(v / days.length);
+  for (const c of H.CITIES) D[c] = { tPaid: 0, tOrg: 0 };
+  let budget = 0, leads = 0;
+  for (const c of f.cities) { budget += c.paid.budget + c.organic.budget + c.wa.budget; leads += c.totalLeads; if (D[c.city]) D[c.city] = { tPaid: day(c.paid.leads), tOrg: day(c.organic.leads), tWa: day(c.wa.leads) }; }
+  const extra = { Y11: 'Target Spend/Day', Y12: `${Math.round(budget / days.length).toLocaleString('en-US')}$`, AE11: 'Target CPL', AE12: `${((budget + f.overhead) / leads).toFixed(1)}$` };
+  return { ym, rec, before: H.totals(rec), after: H.totals(rec), fills: { targetsFrom: tab, ...extra, budget: r2(budget), leads: Math.round(leads), overhead: r2(f.overhead), day1: Object.fromEntries(Object.entries(D).filter(x => x[0] !== 'total')) }, info: [], extra };
+}
 async function writeMonth(M, meta) {
   const { ym } = M, sid = sheetId(ym), tpl = meta.find(x => x.title === TEMPLATE), { cells, notes, last } = buildCells(M), req = [];
   if (meta.some(x => x.sheetId === sid)) req.push({ deleteSheet: { sheetId: sid } });
   const clash = meta.find(x => x.title === title(ym) && x.sheetId !== sid);
   if (clash) req.push({ updateSheetProperties: { properties: { sheetId: clash.sheetId, title: 'OLD ' + title(ym) }, fields: 'title' } });
   const later = meta.filter(x => x.sheetId > 700202400 && x.sheetId < 700202700 && x.sheetId > sid).length;
-  req.push({ duplicateSheet: { sourceSheetId: tpl.sheetId, insertSheetIndex: tpl.index + 1 + later, newSheetId: sid, newSheetName: title(ym) } });
+  req.push({ duplicateSheet: { sourceSheetId: tpl.sheetId, insertSheetIndex: ym > '2026-12' ? tpl.index : tpl.index + 1 + later, newSheetId: sid, newSheetName: title(ym) } });
   req.push({ updateCells: { start: { sheetId: sid, rowIndex: 0, columnIndex: 0 }, rows: [{ values: [val(cells.A1)] }], fields: 'userEnteredValue' } });
   req.push({ updateCells: { start: { sheetId: sid, rowIndex: 1, columnIndex: 40 }, rows: [{ values: [val(cells.AO2)] }], fields: 'userEnteredValue' } });
   req.push({ updateCells: { start: { sheetId: sid, rowIndex: 3, columnIndex: 1 }, rows: rowsOf(cells, notes, 4, 12, 1, 50), fields: 'userEnteredValue,note' } });
@@ -253,7 +274,7 @@ async function writeMonth(M, meta) {
 // Rewrites only the paid and organic spend this job filled from the ad accounts (days the old tab had none), in a tab that exists
 async function patchSpend(M) {
   const { ym, rec } = M, sid = sheetId(ym), { cells, notes } = buildCells(M), days = H.daysOf(ym), req = [];
-  for (const [k, c] of [['spend', 'F'], ['brand', 'L']]) for (const d of (rec.patch || {})[k] || []) {
+  for (const [k, c] of [['spend', 'F'], ['cplN', 'H'], ['brand', 'L']]) for (const d of (rec.patch || {})[k] || []) {
     const s = 13 + 9 * days.indexOf(d), j = colIdx(c);
     req.push({ updateCells: { start: { sheetId: sid, rowIndex: s - 1, columnIndex: j }, rows: rowsOf(cells, notes, s, s + 8, j, j), fields: 'userEnteredValue,note' } });
   }
@@ -269,7 +290,7 @@ async function patchSpend(M) {
 const METRIC = [['Paid spend', 'AR', 'none'], ['Organic spend', 'AS', 'none'], ['Paid leads', 'AU', 'none'], ['Organic leads', 'AV', 'none'], ['WA leads', 'AW', 'none'], ['Pickups', 'AX', 'pickups'], ['WA spend', 'AT', 'marketing'], ['Weights', 'AY', 'logistics']];
 const WHO = ['Claude: ad accounts', 'Claude: ad accounts', 'Claude: Odoo (from March 2026)', 'Claude: Odoo (from March 2026)', 'Claude: Odoo (from March 2026)', 'Claude: Odoo (before March 2026: logistics)', 'Marketing team', 'Logistics team'];
 async function writeStatus(meta) {
-  const list = [{ t: TEMPLATE, id: meta.find(x => x.title === TEMPLATE).sheetId, name: 'December 2026' }, ...months(FIRST, LAST).reverse().filter(m => meta.some(x => x.sheetId === sheetId(m))).map(m => ({ t: title(m), id: sheetId(m), name: label(m) }))];
+  const list = [...months('2027-01', '2027-12').reverse().filter(m => meta.some(x => x.title === title(m))).map(m => ({ t: title(m), id: meta.find(x => x.title === title(m)).sheetId, name: label(m) })), { t: TEMPLATE, id: meta.find(x => x.title === TEMPLATE).sheetId, name: 'December 2026' }, ...months(FIRST, LAST).reverse().filter(m => meta.some(x => x.sheetId === sheetId(m))).map(m => ({ t: title(m), id: sheetId(m), name: label(m) }))];
   const req = [], n = list.length;
   if (meta.some(x => x.sheetId === STATUS_ID)) req.push({ deleteSheet: { sheetId: STATUS_ID } });
   req.push({ addSheet: { properties: { sheetId: STATUS_ID, title: 'Data status', index: 0, gridProperties: { rowCount: n + 8, columnCount: 10, frozenRowCount: 5, frozenColumnCount: 1 }, tabColorStyle: { rgbColor: rgb('#0B5563') } } } });
@@ -301,4 +322,4 @@ async function check(M) {
   return { ok: !bad.length && !errors.length, bad, errors, open };
 }
 
-module.exports = { patchSpend, month, months, sheetsMeta, decorateTemplate, writeMonth, writeStatus, check, buildCells, title, sheetId, FIRST, LAST, H };
+module.exports = { newMonth, patchSpend, month, months, sheetsMeta, decorateTemplate, writeMonth, writeStatus, check, buildCells, title, sheetId, FIRST, LAST, H };
