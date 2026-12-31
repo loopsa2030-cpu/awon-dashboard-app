@@ -154,7 +154,7 @@ function helpers(s, opt = {}) {
   }
   const open = c => `=IF(AND(${past},N(${c}${t})=0),1,0)`;
   const owe = (flag, c) => `=IF(AND(${past}),IF(AND(COUNT(${c}${s}:${c}${s + 7})=0,N(${c}${t})>0),0,IF(COUNTIFS(${flag}${s}:${flag}${s + 7},1,${c}${s}:${c}${s + 7},"")>0,1,0)),0)`;
-  return { cities, total: { AR: open('F'), AS: opt.brandChecked ? 0 : open('L'), AT: owe('AO', 'Q'), AU: open('D'), AV: open('J'), AW: opt.noWa ? 0 : open('O'), AX: owe('AQ', 'AF'), AY: owe('AP', 'AI') } };
+  return { cities, total: { AR: opt.spendChecked ? 0 : open('F'), AS: opt.brandChecked ? 0 : open('L'), AT: owe('AO', 'Q'), AU: open('D'), AV: open('J'), AW: opt.noWa ? 0 : open('O'), AX: owe('AQ', 'AF'), AY: owe('AP', 'AI') } };
 }
 function buildCells(M) {
   const { ym, rec } = M, days = H.daysOf(ym), last = 12 + 9 * days.length, cells = {}, notes = {};
@@ -196,7 +196,7 @@ function buildCells(M) {
     if (early && H.CITIES.some(c => D[c] && D[c].weight)) own.forEach((o, j) => { if (!(D[cities[j]] && D[cities[j]].weight)) o.weight = 0; });        // cities without a crew that day
     if (early && H.CITIES.some(c => D[c] && D[c].pickups)) own.forEach((o, j) => { if (!(D[cities[j]] && D[cities[j]].pickups)) o.pickups = 0; });
     if (ym === '2026-03') own[H.CITIES.indexOf('mecca')].weight = 0;   // the drivers' tab of March lists Makkah's drivers under Jeddah
-    const h = helpers(s, { own, brandChecked: rec.brandChecked.has(d), noWa: ym < '2024-11' });
+    const h = helpers(s, { own, brandChecked: rec.brandChecked.has(d), spendChecked: !!(rec.patch && rec.patch.spend.includes(d)), noWa: ym < '2024-11' });
     h.cities.forEach((o, j) => put(s + j, o)); put(t, h.total);
     for (const x of rec.notes[d] || []) (notes['F' + t] = notes['F' + t] || []).push(x);
     for (const [k, a] of Object.entries(rec.cellNotes || {})) { const [dd, m] = k.split('|'); if (dd === d) { const L = Object.keys(IN).find(z => IN[z] === m); (notes[L + t] = notes[L + t] || []).push(...a); } }
@@ -257,6 +257,8 @@ async function patchSpend(M) {
     const s = 13 + 9 * days.indexOf(d), j = colIdx(c);
     req.push({ updateCells: { start: { sheetId: sid, rowIndex: s - 1, columnIndex: j }, rows: rowsOf(cells, notes, s, s + 8, j, j), fields: 'userEnteredValue,note' } });
   }
+  // a day read from the ad accounts is settled, also when nothing ran (e.g. Eid, 9-13 April 2024)
+  for (const d of (rec.patch || {}).spend || []) req.push({ updateCells: { start: { sheetId: sid, rowIndex: 12 + 9 * days.indexOf(d) + 8, columnIndex: colIdx('AR') }, rows: [{ values: [val(0)] }], fields: 'userEnteredValue' } });
   if (!req.length) return 0;
   req.push({ updateCells: { start: { sheetId: sid, rowIndex: 1, columnIndex: 40 }, rows: [{ values: [val(cells.AO2)] }], fields: 'userEnteredValue' } });
   await batch(req);
