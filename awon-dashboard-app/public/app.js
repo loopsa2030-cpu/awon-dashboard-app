@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 // ---------------- i18n ----------------
 const T = {
   en: {
-    hlWeight: 'Total weight collected', hlSpend: 'Total spend', hlCpk: 'Cost per kg', toDate: 'Target to date', monthTgt: m => `${m} target`, periodTgt: (a, b) => `Full target ${a} to ${b}`,
+    hlWeight: 'Total weight collected', hlSpend: 'Total spend', hlCpk: 'Cost per kg', hlMktSpend: 'Total marketing spend', hlMktLeads: 'Total leads', hlMktCpl: 'Cost per lead (CPL)', perLead: 'per lead', toDate: 'Target to date', monthTgt: m => `${m} target`, periodTgt: (a, b) => `Full target ${a} to ${b}`,
     hlPace: p => `${p} of target`,
     leadsT: 'Leads target', pickupsT: 'Pickups target', rateT: 'Pickup rate target', kgpT: 'kg per pickup target',
     ratesNote: 'Pickup rate = pickups ÷ leads on the same day. Fridays (no pickups) are left blank.',
@@ -66,7 +66,7 @@ const T = {
     series: { spend: 'Spend', target: 'Spend target', kg: 'kg', cpk: 'CPK (7-day rolling)' },
   },
   ar: {
-    hlWeight: 'إجمالي الوزن المجمّع', hlSpend: 'إجمالي الإنفاق', hlCpk: 'تكلفة الكيلو', toDate: 'المستهدف حتى الآن', monthTgt: m => `مستهدف ${m}`, periodTgt: (a, b) => `المستهدف الكامل ${a} إلى ${b}`,
+    hlWeight: 'إجمالي الوزن المجمّع', hlSpend: 'إجمالي الإنفاق', hlCpk: 'تكلفة الكيلو', hlMktSpend: 'إجمالي الإنفاق التسويقي', hlMktLeads: 'إجمالي العملاء المحتملين', hlMktCpl: 'تكلفة العميل المحتمل', perLead: 'لكل عميل', toDate: 'المستهدف حتى الآن', monthTgt: m => `مستهدف ${m}`, periodTgt: (a, b) => `المستهدف الكامل ${a} إلى ${b}`,
     hlPace: p => `${p} من المستهدف`,
     leadsT: 'مستهدف العملاء', pickupsT: 'مستهدف الاستلامات', rateT: 'مستهدف نسبة الاستلام', kgpT: 'مستهدف الكيلو لكل استلام',
     ratesNote: 'نسبة الاستلام = الاستلامات ÷ العملاء في اليوم نفسه. أيام الجمعة (بلا استلامات) تُترك فارغة.',
@@ -371,8 +371,15 @@ function renderPerf() {
     return `<div class="sg"><h3>${esc(t(g))}</h3><div class="meta">${esc(t('groupMeta')(fmtUSD(x.spend), fmtN(x.weight)))}</div>
       <div class="v"><span class="lbl">${esc(t('cpkLbl'))}</span><span class="num cpk-cell ${s}">${fmtC(x.cpk)}</span><span class="t">${esc(t('cpkTgtLbl'))} ${num(fmtC(x.cpkT))}</span>${perfC ? `<span class="t">${esc(cmpShort())} ${dchg(x.cpk, perfC.groups[g].cpk, 'cost') || '-'}</span>` : ''}</div></div>`;
   }).join('');
-  // the same headline and source-group cards at the top of the Marketing tab (same numbers, same date filter)
-  $('#mktHeadline').innerHTML = $('#headline').innerHTML;
+  // Marketing tab headline: marketing spend (paid + organic + WhatsApp, without overhead), leads and CPL against their targets
+  const per = (a, b) => (b ? a / b : null), mSpend = p => p.totals.spend - (p.totals.overhead || 0);
+  const mS = mSpend(perf), mST = T0.spendT - (perf.overheadT || 0), mMS = MT.spend == null ? null : MT.spend - (MT.overhead || 0);
+  $('#mktHeadline').innerHTML = [
+    hl(t('hlMktSpend'), mS, mST, v => fmtUSD(v, 0), 'pace', 'teal', '', mMS, pc(mSpend)),
+    hl(t('hlMktLeads'), T0.leads, T0.leadsT, v => fmtN(v), 'volume', 'soft', '', MT.leads, pc(p => p.totals.leads)),
+    hl(t('hlMktCpl'), per(mS, T0.leads), per(mST, T0.leadsT), fmtC, 'cost', 'main', t('perLead'), per(mMS, MT.leads), pc(p => per(mSpend(p), p.totals.leads))),
+  ].join('');
+  // source-group cards: same as on the Performance tab
   $('#mktGroups').innerHTML = $('#groups').innerHTML;
   const gl = g => kpi(`${t(g)}: ${t('leads')}`, G[g].leads, G[g].leadsT, v => fmtN(v), 'volume', MT.groups && MT.groups[g].leadsT, pc(p => p.groups[g].leads));
   const dna = donorsNA(), D0 = perf.donors, DC = perfC && perfC.donors;

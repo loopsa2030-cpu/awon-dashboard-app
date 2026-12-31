@@ -142,13 +142,13 @@
 
     // Full-month targets for every month the range touches (shown under the prorated target).
     const monthT = blank(), monthG = Object.fromEntries(GROUPS.map(g => [g, { spendT: 0, leadsT: 0 }]));
-    const monthKeys = [];
+    const monthKeys = []; let monthOh = 0;
     for (let mk = from.slice(0, 7); mk <= to.slice(0, 7); mk = addDays(mk + '-28', 7).slice(0, 7)) {
       const f = ds.months[mk] && ds.months[mk].forecast;
       if (!f) continue;
       monthKeys.push(mk);
       for (const fc of f.cities) {
-        monthT.spendT += fc.overhead || 0; monthT.pickupsT += fc.pickups; monthT.weightT += fc.weight;
+        monthT.spendT += fc.overhead || 0; monthOh += fc.overhead || 0; monthT.pickupsT += fc.pickups; monthT.weightT += fc.weight;
         const bud = GROUPS.reduce((a, g) => a + fc[g].budget, 0);
         for (const g of GROUPS) {
           monthT.spendT += fc[g].budget; monthT.leadsT += fc[g].leads;
@@ -159,7 +159,7 @@
     const mt = { spend: monthT.spendT, leads: monthT.leadsT, pickups: monthT.pickupsT, weight: monthT.weightT };
     mt.cpl = div(mt.spend, mt.leads); mt.cac = div(mt.spend, mt.pickups); mt.cpk = div(mt.spend, mt.weight);
     mt.pickupRate = div(mt.pickups, mt.leads); mt.kgPerPickup = div(mt.weight, mt.pickups);
-    mt.months = monthKeys; mt.groups = monthG;
+    mt.overhead = monthOh; mt.months = monthKeys; mt.groups = monthG;
 
     let estimated = false;
     for (const c of Object.values(cities)) {
